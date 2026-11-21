@@ -38,7 +38,7 @@
     <div class="inv-wrap">
         <table class="inv-table">
             <thead>
-                <tr><th>Thời gian</th><th>Nguyên liệu</th><th>Loại</th><th class="r">Thay đổi</th><th class="r">Tồn sau</th><th>Chứng từ</th><th>Người thực hiện</th></tr>
+                <tr><th>Thời gian</th><th>Nguyên liệu</th><th>Loại</th><th class="r">Thay đổi</th><th class="r">Tồn sau</th><th>Chứng từ</th><th>Người thao tác</th></tr>
             </thead>
             <tbody>
             @forelse($movements as $m)

@@ -39,27 +39,49 @@ class StaffOrderController extends Controller
      * Gửi đơn lên bếp — FIX: dùng đúng tên cột 'status'
      * Luồng: Staff xác nhận khách đã ngồi → status = 'serving' → Bếp nhận đơn
      */
-    public function sendToKitchen($reservationId)
-    {
-        $reservation = Reservation::findOrFail($reservationId);
+    
+public function sendToKitchen($reservationId)
+{
+    try {
+        DB::transaction(function () use ($reservationId) {
+            $reservation = Reservation::lockForUpdate()
+                ->findOrFail($reservationId);
 
-        // Đảm bảo đã có món mới được gửi bếp
-        if (empty($reservation->cart_data)) {
-            return redirect()->back()->with('error', 'Vui lòng thêm món trước khi gửi bếp!');
-        }
+            // Kiểm tra đã có món hay chưa
+            if (empty($reservation->cart_data)) {
+                throw new \DomainException(
+                    'Vui lòng thêm món trước khi gửi bếp!'
+                );
+            }
 
-        if (!Reservation::canTransition($reservation->status, 'serving')) {
-            return redirect()->back()->with('error', 'Chỉ gửi bếp được khi khách đã vào bàn.');
-        }
+            if (!Reservation::canTransition($reservation->status, 'serving')) {
+                throw new \DomainException(
+                    'Chỉ gửi bếp được khi khách đã vào bàn.'
+                );
+            }
 
-        $reservation->update(['status' => 'serving']);
+            // Xuất nguyên liệu và đánh dấu từng món đã gửi bếp
+            app(ReservationItemService::class)
+                ->markSentToKitchen($reservation);
 
-        // Đánh dấu các món chưa gửi bếp là đã gửi (theo từng dòng)
-        app(ReservationItemService::class)->markSentToKitchen($reservation);
+            // Chỉ cập nhật trạng thái khi gửi bếp thành công
+            $reservation->update(['status' => 'serving']);
+        });
 
         return redirect()->route('staff.reservations.index')
-                         ->with('success', 'Đã gửi bếp! Bếp sẽ bắt đầu chế biến.');
+            ->with('success', 'Đã gửi bếp! Bếp sẽ bắt đầu chế biến.');
+
+    } catch (\DomainException $e) {
+        return redirect()->back()->with('error', $e->getMessage());
+
+    } catch (\Throwable $e) {
+        report($e);
+
+        return redirect()->back()
+            ->with('error', 'Gửi bếp thất bại. Vui lòng kiểm tra lại nguyên liệu và thử lại.');
     }
+}
+
 
     /**
      * Hiển thị form sửa order
@@ -132,7 +154,9 @@ class StaffOrderController extends Controller
                     }
                     $menu->decrement('stock', $qty);
                 }
-
+                // Tự động gửi các món gọi thêm chưa gửi xuống bếp.
+// Các món cũ đã gửi sẽ không bị xuất kho lần nữa.
+$items->markSentToKitchen($reservation);
                 // Không đổi trạng thái đơn khi gọi thêm: bếp tự thấy các dòng món "chờ nấu"
                 // (kể cả khi đơn đã ready/served), nên không còn ép đơn về 'arrived'.
             });

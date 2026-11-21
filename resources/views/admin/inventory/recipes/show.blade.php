@@ -11,8 +11,11 @@
         <div>
             <h2 class="inv-title">{{ $recipe->menu->name ?? 'Món đã bị xóa' }}</h2>
             <p class="inv-sub">Định lượng cho <strong>một phần</strong> ăn.
-                @if($recipe->is_sample)<span class="inv-badge low">Số liệu minh họa, cần nhà hàng xác nhận</span>
-                @else<span class="inv-badge ok">Đã xác nhận</span>@endif
+                @if($recipe->is_sample)
+    <span class="inv-badge low">Công thức giả lập – phục vụ kiểm thử đồ án</span>
+@else
+    <span class="inv-badge ok">Đã kiểm chứng thực tế</span>
+@endif
             </p>
         </div>
         <div class="inv-actions">

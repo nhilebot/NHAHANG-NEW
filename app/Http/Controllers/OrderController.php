@@ -264,25 +264,29 @@ public function history()
     /**
      * Bếp bấm "Bắt đầu nấu" toàn bộ đơn: chỉ các dòng đang chờ chuyển sang đang nấu.
      */
-    public function startOrder($id, ReservationItemService $items)
-    {
-        $reservation = Reservation::findOrFail($id);
+   public function startOrder($id, ReservationItemService $items)
+{
+    $reservation = Reservation::findOrFail($id);
 
-        if (!in_array($reservation->status, self::CHEF_OPEN, true)) {
-            return back()->with('error', 'Đơn này không ở trạng thái chờ nấu.');
-        }
-
-        $changed = $items->startAll($reservation);
-
-        if ($reservation->status === 'arrived') {
-            $reservation->update(['status' => 'serving']);
-        }
-
-        return back()->with(
-            $changed > 0 ? 'success' : 'error',
-            $changed > 0 ? 'Đã bắt đầu chế biến các món đang chờ!' : 'Không có món nào đang chờ nấu.'
-        );
+    if (!in_array($reservation->status, self::CHEF_OPEN, true)) {
+        return back()->with('error', 'Đơn này không ở trạng thái chờ nấu.');
     }
+
+    $changed = $items->startAll($reservation);
+
+    if ($changed === 0) {
+        return back()->with('error', 'Không có món nào đang chờ nấu.');
+    }
+
+    if ($reservation->status === 'arrived') {
+        $reservation->update(['status' => 'serving']);
+    }
+
+    return back()->with(
+        'success',
+        'Đã bắt đầu chế biến các món đang chờ!'
+    );
+}
 
     /**
      * Bếp bấm "Nấu xong": các dòng chờ/đang nấu => xong.

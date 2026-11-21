@@ -1,4 +1,5 @@
 @extends('layouts.admin')
+@section('title', 'Quản lý Đặt bàn')
 
 @section('admin_content')
 @push('styles')
@@ -38,6 +39,20 @@
             Đặt bàn tại chỗ
         </a>
     </div>
+
+
+    @if(session('success'))
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            {{ session('success') }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    @endif
+    @if(session('error'))
+        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+            {{ session('error') }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    @endif
 
     <div class="reservation-card">
 
@@ -101,6 +116,18 @@
                                 <div class="reservation-muted">
                                     Mã đặt bàn: #{{ $res->id }}
                                 </div>
+
+                                {{-- GHI CHÚ CỦA KHÁCH --}}
+                                @php
+                                    $customerNote = trim((string) ($res->note ?? $res->notes ?? ''));
+                                @endphp
+
+                                @if($customerNote !== '')
+                                    <div class="customer-note" title="{{ $customerNote }}">
+                                        <i class="fas fa-sticky-note"></i>
+                                        <span>{{ $customerNote }}</span>
+                                    </div>
+                                @endif
                             </td>
 
                             {{-- THÔNG TIN BÀN --}}

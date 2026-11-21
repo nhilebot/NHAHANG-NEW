@@ -73,4 +73,11 @@ class ReservationItem extends Model
     {
         return $q->whereColumn('cancelled_quantity', '<', 'quantity');
     }
+    public function ingredientUsages()
+{
+    return $this->hasMany(
+        ReservationItemIngredient::class,
+        'reservation_item_id'
+    );
+}
 }

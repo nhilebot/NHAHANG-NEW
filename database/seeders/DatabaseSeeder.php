@@ -23,6 +23,7 @@ class DatabaseSeeder extends Seeder
             OpeningBalanceSeeder::class,
             NewsSeeder::class,
             PromotionSeeder::class, // khuyến mãi mẫu
+            RecipeSampleSeeder::class, // công thức mẫu
         ]);
     }
 }

@@ -12,7 +12,9 @@
     @forelse($pendingOrders as $reservation)
     @php
         // Mỗi LẦN GỌI MÓN là một dòng riêng (reservation_items), không gộp theo tên món
-        $lines      = $reservation->reservationItems->where('status', '!=', 'served');
+        $lines = $reservation->reservationItems
+    ->whereNotNull('sent_at')
+    ->where('status', '!=', 'served');
         $hasPending = $lines->where('status', 'pending')->isNotEmpty();
         $isCooking  = $reservation->status === 'serving';
         $isExtraOnly = in_array($reservation->status, ['ready', 'served'], true);

@@ -41,7 +41,9 @@ class ReservationItemService
     private const SERVED_LIKE = ['served', 'paid_cash', 'paid_transfer', 'completed'];
 
     private const MAX_QTY = 999;
-
+public function __construct(
+    private InventoryReservationService $inventoryReservationService
+) {}
     // =====================================================================
     //  A. GỌI MÓN
     // =====================================================================
@@ -54,25 +56,54 @@ class ReservationItemService
      * @param string|null $requestKey  Khóa chống gửi trùng (ví dụ token của form). Cùng khóa + cùng món => không tạo lần hai.
      * @return Collection<int, ReservationItem> các dòng được tạo (không gồm dòng bị bỏ qua do trùng khóa)
      */
-    public function addLines(
-        Reservation $reservation,
-        array $lines,
-        string $source,
-        ?int $userId = null,
-        ?string $requestKey = null,
-    ): Collection {
-        return DB::transaction(function () use ($reservation, $lines, $source, $userId, $requestKey) {
-            $res = $this->lock($reservation);
-            if ($source === ReservationItem::SOURCE_STAFF_EXTRA) {
-                $this->importLegacyIfNeeded($res);
-            }
+    
+public function addLines(
+    Reservation $reservation,
+    array $lines,
+    string $source,
+    ?int $userId = null,
+    ?string $requestKey = null,
+): Collection {
+    return DB::transaction(function () use (
+        $reservation,
+        $lines,
+        $source,
+        $userId,
+        $requestKey
+    ) {
+        $res = $this->lock($reservation);
 
-            $created = $this->createLines($res, $this->mergeLines($lines), $source, $userId, $requestKey, null);
-            $this->syncCaches($res);
+        if ($source === ReservationItem::SOURCE_STAFF_EXTRA) {
+            $this->importLegacyIfNeeded($res);
+        }
 
-            return $created;
-        });
-    }
+        $created = $this->createLines(
+            $res,
+            $this->mergeLines($lines),
+            $source,
+            $userId,
+            $requestKey,
+            null
+        );
+
+        // Đồng bộ dữ liệu đơn hàng.
+        $this->syncCaches($res);
+
+        // Tự động gửi các món mới xuống bếp.
+        if (
+            in_array($source, [
+                ReservationItem::SOURCE_CUSTOMER_PREORDER,
+                ReservationItem::SOURCE_STAFF_WALKIN,
+                ReservationItem::SOURCE_STAFF_EXTRA,
+            ], true)
+        ) {
+            $this->markSentToKitchen($res);
+        }
+
+        return $created;
+    });
+}
+
 
     /**
      * Đưa số lượng từng món về đúng "số phần mong muốn", chỉ ghi nhận PHẦN CHÊNH:
@@ -162,25 +193,62 @@ class ReservationItemService
      * Chỉ chốt khi đơn thực sự còn món hiệu lực. Nếu khách chưa chọn món đặt trước,
      * check-in vẫn cập nhật trạng thái bàn nhưng không tạo/đánh dấu đơn bếp rỗng.
      */
-    public function markSentToKitchen(Reservation $reservation): int
-    {
-        return DB::transaction(function () use ($reservation) {
-            $res = $this->lock($reservation);
-            $this->importLegacyIfNeeded($res);
+    
+public function markSentToKitchen(Reservation $reservation): int
+{
+    return DB::transaction(function () use ($reservation) {
+        $res = $this->lock($reservation);
+        $this->importLegacyIfNeeded($res);
 
-            // Không gửi đơn rỗng xuống KDS: chỉ đánh dấu dòng khi tồn tại món đang có hiệu lực.
-            $hasActiveItems = ReservationItem::where('reservation_id', $res->id)->active()->exists();
-            if (! $hasActiveItems) {
-                return 0;
+        // Chỉ lấy những dòng còn món và chưa gửi bếp.
+        $lines = ReservationItem::where('reservation_id', $res->id)
+            ->active()
+            ->whereNull('sent_at')
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        if ($lines->isEmpty()) {
+            return 0;
+        }
+
+        foreach ($lines as $line) {
+            $managedSources = [
+                ReservationItem::SOURCE_CUSTOMER_PREORDER,
+                ReservationItem::SOURCE_STAFF_WALKIN,
+                ReservationItem::SOURCE_STAFF_EXTRA,
+            ];
+
+            // Dòng legacy không thuộc phạm vi quản lý tồn kho.
+            if (!in_array($line->source, $managedSources, true)) {
+                $line->sent_at = now();
+                $line->save();
+                continue;
             }
 
-            $n = ReservationItem::where('reservation_id', $res->id)->active()
-                ->whereNull('sent_at')->update(['sent_at' => now()]);
-            $this->syncCaches($res);
+            // Dòng thuộc phạm vi quản lý phải có dữ liệu giữ nguyên liệu.
+            if (!$line->ingredientUsages()->exists()) {
+                throw new DomainException(
+                    "Món {$line->menu_name} chưa được giữ nguyên liệu. Không thể gửi xuống bếp."
+                );
+            }
 
-            return $n;
-        });
-    }
+            // Chuyển nguyên liệu đã giữ thành xuất kho thực tế.
+            $this->inventoryReservationService->exportHeldForItem(
+                $line,
+                auth()->id()
+            );
+
+            $line->sent_at = now();
+            $line->save();
+        }
+
+        $this->syncCaches($res);
+
+        return $lines->count();
+    });
+}
+
 
     /** Bếp bấm "Bắt đầu nấu" cả đơn: các dòng đang chờ => đang nấu. Trả về số dòng đổi. */
     public function startAll(Reservation $reservation): int
@@ -190,13 +258,13 @@ class ReservationItemService
 
     /** Bếp bấm "Nấu xong" cả đơn: các dòng chờ/đang nấu => xong. Trả về số dòng đổi. */
     public function finishAll(Reservation $reservation): int
-    {
-        return $this->bulkMove(
-            $reservation,
-            [ReservationItem::STATUS_PENDING, ReservationItem::STATUS_COOKING],
-            ReservationItem::STATUS_DONE
-        );
-    }
+{
+    return $this->bulkMove(
+        $reservation,
+        [ReservationItem::STATUS_COOKING],
+        ReservationItem::STATUS_DONE
+    );
+}
 
     /** Nhân viên bưng món: các dòng đã xong => đã bưng. Trả về số dòng đổi. */
     public function serveAll(Reservation $reservation): int
@@ -485,18 +553,24 @@ class ReservationItemService
             $price = is_numeric($m['price'] ?? null) ? (float) $m['price'] : (float) $menu->price;
             $batch ??= ((int) ReservationItem::where('reservation_id', $res->id)->max('batch')) + 1;
 
-            $created->push(ReservationItem::create([
-                'reservation_id'  => $res->id,
-                'menu_id'         => $menu->id,
-                'menu_name'       => $m['name'] ?: $menu->name,
-                'unit_price'      => $price,
-                'quantity'        => $m['quantity'],
-                'batch'           => $batch,
-                'source'          => $source,
-                'status'          => ReservationItem::STATUS_PENDING,
-                'created_by'      => $userId,
-                'idempotency_key' => $key,
-            ]));
+           $line = ReservationItem::create([
+    'reservation_id'  => $res->id,
+    'menu_id'         => $menu->id,
+    'menu_name'       => $m['name'] ?: $menu->name,
+    'unit_price'      => $price,
+    'quantity'        => $m['quantity'],
+    'batch'           => $batch,
+    'source'          => $source,
+    'status'          => ReservationItem::STATUS_PENDING,
+    'created_by'      => $userId,
+    'idempotency_key' => $key,
+]);
+
+// Giữ nguyên liệu ngay khi tạo dòng gọi món.
+// Nếu thiếu bất kỳ nguyên liệu nào, toàn bộ giao dịch sẽ rollback.
+$this->inventoryReservationService->holdForItem($line, $userId);
+
+$created->push($line);
         }
 
         return $created;
@@ -539,23 +613,7 @@ class ReservationItemService
         foreach ($extras as $menuId => $qty) {
             // Khách tăng số phần khi dòng đặt trước còn CHỜ và CHƯA gửi bếp: cộng vào dòng cũ
             // (chưa có gì được nấu nên không cần tách thành lần gọi mới; bếp thấy đúng một dòng).
-            if ($source === ReservationItem::SOURCE_CUSTOMER_PREORDER) {
-                $existing = ReservationItem::where('reservation_id', $res->id)
-                    ->where('menu_id', $menuId)
-                    ->where('source', ReservationItem::SOURCE_CUSTOMER_PREORDER)
-                    ->where('status', ReservationItem::STATUS_PENDING)
-                    ->whereNull('sent_at')
-                    ->active()->orderBy('id')->lockForUpdate()->first();
-
-                if ($existing) {
-                    if ($existing->quantity + $qty > self::MAX_QTY) {
-                        throw new DomainException('Số lượng một món quá lớn (tối đa ' . self::MAX_QTY . ' phần).');
-                    }
-                    $existing->quantity += $qty;
-                    $existing->save();
-                    continue;
-                }
-            }
+           
 
             $lines[] = ['menu_id' => $menuId, 'quantity' => $qty];
         }
@@ -565,59 +623,107 @@ class ReservationItemService
     }
 
     /** Hủy bớt $qty phần của một món. Ưu tiên dòng chưa chế biến, mới nhất trước. Không xóa dòng. */
-    private function reduceMenu(
-        Reservation $res,
-        int $menuId,
-        int $qty,
-        ?int $userId,
-        bool $canCancelCooked,
-        ?string $reason,
-    ): void {
-        if ($qty <= 0) {
-            throw new DomainException('Số phần cần hủy phải lớn hơn 0.');
+   
+/** Hủy bớt $qty phần của một món. Ưu tiên dòng chưa chế biến, mới nhất trước. Không xóa dòng. */
+private function reduceMenu(
+    Reservation $res,
+    int $menuId,
+    int $qty,
+    ?int $userId,
+    bool $canCancelCooked,
+    ?string $reason,
+): void {
+    if ($qty <= 0) {
+        throw new DomainException('Số phần cần hủy phải lớn hơn 0.');
+    }
+
+    $lines = ReservationItem::where('reservation_id', $res->id)
+        ->where('menu_id', $menuId)
+        ->active()
+        ->lockForUpdate()
+        ->get()
+        ->sort(fn ($a, $b) =>
+            [self::RANK[$a->status], -$a->id]
+            <=>
+            [self::RANK[$b->status], -$b->id]
+        )
+        ->values();
+
+    $available = $lines->sum(fn ($l) => $l->active_quantity);
+
+    if ($qty > $available) {
+        throw new DomainException(
+            "Chỉ còn {$available} phần của món này, không thể hủy {$qty} phần."
+        );
+    }
+
+    // Chỉ những món đã bắt đầu chế biến mới cần quyền quản lý.
+    // Món đã gửi bếp nhưng vẫn pending chưa được tính là đã chế biến.
+    $pendingQty = $lines
+        ->where('status', ReservationItem::STATUS_PENDING)
+        ->sum(fn ($l) => $l->active_quantity);
+
+    $needCooked = max(0, $qty - $pendingQty);
+
+    if ($needCooked > 0) {
+        if (!$canCancelCooked) {
+            throw new DomainException(
+                "Có {$needCooked} phần đã chế biến hoặc đang chế biến, "
+                . "nhân viên không được giảm. Vui lòng nhờ quản lý hủy kèm lý do."
+            );
         }
 
-        $lines = ReservationItem::where('reservation_id', $res->id)->where('menu_id', $menuId)
-            ->active()->lockForUpdate()->get()
-            ->sort(fn ($a, $b) => [self::RANK[$a->status], -$a->id] <=> [self::RANK[$b->status], -$b->id])
-            ->values();
-
-        $available = $lines->sum(fn ($l) => $l->active_quantity);
-        if ($qty > $available) {
-            throw new DomainException("Chỉ còn {$available} phần của món này, không thể hủy {$qty} phần.");
-        }
-
-        $pendingQty = $lines->where('status', ReservationItem::STATUS_PENDING)->sum(fn ($l) => $l->active_quantity);
-        $needCooked = max(0, $qty - $pendingQty);
-
-        if ($needCooked > 0) {
-            if (!$canCancelCooked) {
-                throw new DomainException(
-                    "Có {$needCooked} phần đã gửi bếp/đang nấu/đã nấu, nhân viên không được giảm. Vui lòng nhờ quản lý hủy kèm lý do."
-                );
-            }
-            if (blank($reason)) {
-                throw new DomainException('Hãy nhập lý do khi hủy món đã chế biến.');
-            }
-        }
-
-        $reason = filled($reason) ? mb_substr($reason, 0, 255) : 'Giảm số lượng trước khi chế biến';
-        $left = $qty;
-
-        foreach ($lines as $line) {
-            if ($left <= 0) {
-                break;
-            }
-            $take = min($line->active_quantity, $left);
-            $line->cancelled_quantity += $take;
-            $line->cancelled_at   = now();
-            $line->cancel_reason  = $reason;
-            $line->cancel_stage   = $line->status;   // món đang ở giai đoạn nào khi bị hủy
-            $line->cancelled_by   = $userId;
-            $line->save();
-            $left -= $take;
+        if (blank($reason)) {
+            throw new DomainException(
+                'Hãy nhập lý do khi hủy món đã chế biến.'
+            );
         }
     }
+
+    $reason = filled($reason)
+        ? mb_substr($reason, 0, 255)
+        : 'Giảm số lượng trước khi chế biến';
+
+    $left = $qty;
+
+    foreach ($lines as $line) {
+        if ($left <= 0) {
+            break;
+        }
+
+        $take = min($line->active_quantity, $left);
+
+        // Xác định món đã thực sự bắt đầu chế biến hay chưa.
+        $wasCooked = in_array($line->status, [
+            ReservationItem::STATUS_COOKING,
+            ReservationItem::STATUS_DONE,
+            ReservationItem::STATUS_SERVED,
+        ], true);
+
+        // Xử lý nguyên liệu trước khi ghi nhận số lượng hủy.
+        // Dòng legacy hoặc dữ liệu cũ chưa có lịch sử nguyên liệu
+        // sẽ không bị tác động.
+        if ($line->ingredientUsages()->exists()) {
+            $this->inventoryReservationService->cancelPortions(
+                $line,
+                $take,
+                $wasCooked,
+                $userId
+            );
+        }
+
+        // Ghi nhận lịch sử hủy món.
+        $line->cancelled_quantity += $take;
+        $line->cancelled_at = now();
+        $line->cancel_reason = $reason;
+        $line->cancel_stage = $line->status;
+        $line->cancelled_by = $userId;
+        $line->save();
+
+        $left -= $take;
+    }
+}
+
 
     private function bulkMove(Reservation $reservation, array $fromStatuses, string $to): int
     {
@@ -638,17 +744,36 @@ class ReservationItemService
     }
 
     /** Đổi trạng thái một dòng và ghi mốc thời gian. Đi lùi thì xóa các mốc phía sau. */
-    private function moveLine(ReservationItem $line, string $to): void
-    {
-        $rank = self::RANK[$to];
+   private function moveLine(ReservationItem $line, string $to): void
+{
+    $rank = self::RANK[$to];
 
-        $line->status = $to;
-        $line->sent_at ??= now();   // đã có trạng thái bếp thì chắc chắn đã gửi bếp
-        $line->cooking_at = $rank >= 1 ? ($line->cooking_at ?? now()) : null;
-        $line->done_at    = $rank >= 2 ? ($line->done_at ?? now()) : null;
-        $line->served_at  = $rank >= 3 ? ($line->served_at ?? now()) : null;
-        $line->save();
+    // Không cho phép bếp bắt đầu chế biến nếu món chưa được gửi xuống bếp.
+    if (
+        $rank >= self::RANK[ReservationItem::STATUS_COOKING]
+        && !$line->sent_at
+    ) {
+        throw new DomainException(
+            "Món {$line->menu_name} chưa được gửi xuống bếp."
+        );
     }
+
+    $line->status = $to;
+
+    $line->cooking_at = $rank >= 1
+        ? ($line->cooking_at ?? now())
+        : null;
+
+    $line->done_at = $rank >= 2
+        ? ($line->done_at ?? now())
+        : null;
+
+    $line->served_at = $rank >= 3
+        ? ($line->served_at ?? now())
+        : null;
+
+    $line->save();
+}
 
     /** Trạng thái bếp gộp theo món cho cột chef_statuses (bộ nhớ đệm cho màn hình cũ). */
     private function aggregateStatus(array $statuses): string

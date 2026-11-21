@@ -46,11 +46,16 @@
     flex: 1; border: none; padding: 10px; border-radius: 8px;
     font-weight: 700; text-transform: uppercase; font-size: 0.75rem; cursor: pointer;
 }
+/* Thanh trạng thái: dính đáy VÙNG NỘI DUNG (.main), không còn phủ lên sidebar
+   -> nút Đăng xuất ở chân sidebar luôn bấm được, kể cả khi sidebar thu gọn / mở dạng ngăn kéo.
+   Margin âm bằng đúng padding của .content (32px) để thanh vẫn tràn hết chiều ngang vùng nội dung. */
 .status-bar {
-    position: fixed; bottom: 0; left: 0; right: 0;
+    position: sticky; bottom: 0;
+    margin: 24px -32px -32px;
     background: #fff; padding: 10px 20px;
     border-top: 2px solid #e2e8f0;
-    display: flex; gap: 15px; z-index: 999;
+    box-shadow: 0 -4px 14px rgba(0, 0, 0, .05);
+    display: flex; gap: 15px; z-index: 40;
 }
 .status-mini {
     padding: 5px 15px; border-radius: 4px;
@@ -69,7 +74,11 @@
    Chỉ nằm trong @media max-width nên giao diện Desktop (>=992px) giữ nguyên.
    ========================================================================== */
 
+@media (max-width: 991px) {
+    .status-bar { margin: 16px -16px -16px; }
+}
+
 @media (max-width: 767px) {
     .kds-card { min-width: 260px; max-width: 280px; }
-    .status-bar { flex-wrap: wrap; gap: 8px; padding: 8px 12px; }
+    .status-bar { flex-wrap: wrap; gap: 8px; padding: 8px 12px; margin: 16px -14px -14px; }
 }

@@ -2,149 +2,272 @@
 @section('title', 'Quản lý Đặt bàn - Staff')
 
 @section('admin_content')
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
 @push('styles')
-<link rel="stylesheet" href="{{ asset('css/staff/reservations.css') }}?v=1">
+<link rel="stylesheet" href="{{ asset('css/admin/reservations-index.css') }}?v=1">
 @endpush
 
-<div class="container-fluid py-4">
-    <div class="card shadow border-0">
-        <div class="card-header bg-white py-3">
-            <h5 class="m-0 font-weight-bold text-primary">📋 Danh sách Đặt bàn - Quản lý Phục vụ</h5>
-        </div>
-        <div class="card-body">
-            @if(session('success'))
-                <div class="alert alert-success alert-dismissible fade show" role="alert">
-                    {{ session('success') }}
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                </div>
-            @endif
-            @if(session('error'))
-                <div class="alert alert-danger alert-dismissible fade show" role="alert">
-                    {{ session('error') }}
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                </div>
-            @endif
+@php
+    $role = 'staff';
 
-            <div class="table-responsive">
-                <table class="table table-hover align-middle">
-                    <thead class="table-light">
+    $statusClasses = [
+        'pending_deposit' => 'st-pending',
+        'pending'         => 'st-pending',
+        'confirmed'       => 'st-confirmed',
+        'arrived'         => 'st-arrived',
+        'preparing'       => 'st-serving',
+        'serving'         => 'st-serving',
+        'ready'           => 'st-served',
+        'served'          => 'st-served',
+        'completed'       => 'st-success',
+        'cancelled'       => 'st-danger',
+    ];
+@endphp
+
+<div class="reservation-page">
+
+    <div class="reservation-header">
+        <div>
+            <h4>Danh sách đặt bàn và phục vụ</h4>
+            <div class="reservation-subtitle">
+                Theo dõi đặt bàn, gọi món, thanh toán và tình trạng phục vụ khách hàng.
+            </div>
+        </div>
+
+    </div>
+
+
+    @if(session('success'))
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            {{ session('success') }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    @endif
+    @if(session('error'))
+        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+            {{ session('error') }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    @endif
+
+    <div class="reservation-card">
+
+        <div class="reservation-card-header">
+            <h5>
+                <i class="fas fa-clipboard-list text-primary"></i>
+                Danh sách đặt bàn & phục vụ
+            </h5>
+
+            <span class="reservation-muted">
+                Tổng số: {{ $reservations->count() }} đơn
+            </span>
+        </div>
+
+        <div class="table-responsive">
+            <table class="reservation-table">
+                <thead>
+                    <tr>
+                        <th>Khách hàng</th>
+                        <th>Thông tin bàn</th>
+                        <th>Thời gian</th>
+                        <th>Trạng thái</th>
+                        <th class="text-center">Thao tác nghiệp vụ</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    @forelse($reservations as $res)
+
+                        @php
+                            $status = $res->status;
+
+                            $isPaid = in_array(
+                                $status,
+                                \App\Models\Reservation::PAID_STATUSES,
+                                true
+                            );
+
+                            $statusClass = $statusClasses[$status] ?? 'st-neutral';
+                        @endphp
+
                         <tr>
-                            <th>Bàn</th>
-                            <th>Khách hàng & Hóa đơn</th>
-                            <th>Trạng thái hiện tại</th>
-                            <th class="text-center">Thao tác phục vụ</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @forelse($reservations as $res)
-                        <tr>
+                            {{-- THÔNG TIN KHÁCH HÀNG --}}
                             <td>
-                                <span class="badge bg-info text-white fs-6">
-                                    <div class="table-name"> {{ $res->table->name }} - {{ $res->table->capacity }} Ghế </div>
-                                </span>
+                                <div class="customer-name">
+                                    {{ $res->full_name }}
+                                </div>
+
+                                <div>
+                                    <i class="fas fa-phone text-muted"></i>
+                                    {{ $res->phone }}
+                                </div>
+
+                                @if($res->email)
+                                    <div class="reservation-muted">
+                                        <i class="fas fa-envelope"></i>
+                                        {{ $res->email }}
+                                    </div>
+                                @endif
+
+                                <div class="reservation-muted">
+                                    Mã đặt bàn: #{{ $res->id }}
+                                </div>
+
+                                {{-- GHI CHÚ CỦA KHÁCH --}}
+                                @php
+                                    $customerNote = trim((string) ($res->note ?? $res->notes ?? ''));
+                                @endphp
+
+                                @if($customerNote !== '')
+                                    <div class="customer-note" title="{{ $customerNote }}">
+                                        <i class="fas fa-sticky-note"></i>
+                                        <span>{{ $customerNote }}</span>
+                                    </div>
+                                @endif
                             </td>
 
+                            {{-- THÔNG TIN BÀN --}}
                             <td>
-                                <div class="customer-cell">
-                                    <div class="customer-info">
-                                        <strong>{{ $res->full_name }}</strong>
-                                        <div class="small text-muted"><i class="fas fa-phone fa-xs"></i> {{ $res->phone }}</div>
-                                    </div>
+                                <div class="table-label">
+                                    <i class="fas fa-chair"></i>
+                                    {{ $res->table->name ?? 'Chưa xếp bàn' }}
+                                </div>
 
-                                    <div class="customer-actions">
-                                        {{-- Ẩn bút sửa khi đã thanh toán hoặc đã hoàn tất --}}
-                                        @php
-                                            $isPaid = in_array(
-                                                $res->status,
-                                                \App\Models\Reservation::PAID_STATUSES,
-                                                true
-                                            );
-                                        @endphp
-
-                                        @if(!$isPaid && $res->status !== 'completed')
-                                            <a href="{{ route('staff.reservations.edit_items', $res->id) }}"
-                                               class="btn btn-sm btn-light border text-primary"
-                                               title="Chỉnh sửa món">
-                                                <i class="fas fa-pen-to-square"></i>
-                                            </a>
-                                        @endif
+                                @if($res->table)
+                                    <div class="reservation-muted">
+                                        {{ $res->table->capacity }} ghế
                                     </div>
+                                @endif
+
+                                @if(
+                                    !in_array($status, ['completed', 'cancelled'], true)
+                                    && !$isPaid
+                                )
+                                    <a href="{{ route('staff.reservations.edit_items', $res->id) }}"
+                                       class="btn-reservation-edit">
+                                        <i class="fas fa-pen-to-square"></i>
+                                        Chỉnh sửa đơn
+                                    </a>
+                                @endif
+                            </td>
+
+                            {{-- THỜI GIAN --}}
+                            <td>
+                                <div>
+                                    <i class="far fa-calendar-alt text-primary"></i>
+                                    {{ $res->reservation_date ?? '—' }}
+                                </div>
+
+                                <div class="reservation-muted">
+                                    <i class="far fa-clock"></i>
+                                    {{ $res->reservation_time ?? '—' }}
                                 </div>
                             </td>
 
+                            {{-- TRẠNG THÁI --}}
                             <td>
-                                <span class="badge {{ \App\Helpers\StatusHelper::getBadgeClass($res->status) }}">
-                                    {{ \App\Helpers\StatusHelper::getTextWithEmoji($res->status) }}
+                                <span class="badge-status {{ $statusClass }}">
+                                    {{ \App\Helpers\StatusHelper::getTextWithEmoji($status) }}
                                 </span>
+
+                                @if($isPaid)
+                                    <div class="reservation-muted">
+                                        <i class="fas fa-check-circle text-success"></i>
+                                        Đã thanh toán
+                                    </div>
+                                @endif
+
+                                @if(($res->payment_status ?? null) === 'deposit_submitted')
+                                    <div class="reservation-muted">
+                                        <i class="fas fa-clock text-warning"></i>
+                                        Khách đã gửi thông tin cọc
+                                    </div>
+                                @endif
                             </td>
 
-                            {{-- THAO TÁC PHỤC VỤ --}}
-                            <td class="text-center">
-                                <form action="{{ route('staff.reservations.updateStatus', $res->id) }}" method="POST">
+                            {{-- THAO TÁC NGHIỆP VỤ --}}
+                            <td>
+                                <form action="{{ route($role . '.reservations.updateStatus', $res->id) }}"
+                                      method="POST">
                                     @csrf
 
-                                    <div class="svc-actions">
+                                    <div class="reservation-actions">
 
-                                        {{-- 0. Xác nhận cọc (đứng trước "Duyệt đơn") --}}
-                                        @if($res->status == 'pending_deposit')
+                                        {{-- 1. CHỜ XÁC NHẬN CỌC --}}
+                                        @if($status === 'pending_deposit')
+
                                             @if($res->payment_status === 'deposit_submitted')
-                                                <button type="submit" name="status" value="pending"
+                                                <button type="submit"
+                                                        name="status"
+                                                        value="pending"
                                                         class="btn btn-warning text-dark"
                                                         onclick="return confirm('Xác nhận đã nhận cọc {{ number_format($res->deposit_amount ?? 0, 0, ',', '.') }}đ qua {{ $res->payment_method == 'BANK' ? 'chuyển khoản' : 'tại quầy' }}?')">
                                                     <i class="fas fa-coins"></i>
                                                     Xác nhận cọc {{ number_format($res->deposit_amount ?? 0, 0, ',', '.') }}đ
                                                 </button>
                                             @else
-                                                <div class="svc-note">
-                                                    <i class="fas fa-clock"></i> Chờ khách xác nhận chuyển khoản
+                                                <div class="reservation-muted">
+                                                    <i class="fas fa-clock"></i>
+                                                    Chờ khách xác nhận chuyển khoản
                                                 </div>
                                             @endif
 
-                                        {{-- 1. Duyệt đơn --}}
-                                        @elseif($res->status == 'pending')
+                                        {{-- 2. DUYỆT ĐƠN --}}
+                                        @elseif($status === 'pending')
                                             <button type="submit" name="status" value="confirmed" class="btn btn-info text-white">
-                                                <i class="fas fa-check-circle"></i> Duyệt đơn
+                                                <i class="fas fa-check-circle"></i>
+                                                Duyệt đơn
                                             </button>
 
-                                        {{-- 2. Khách vào bàn --}}
-                                        @elseif($res->status == 'confirmed')
+                                        {{-- 3. KHÁCH VÀO BÀN --}}
+                                        @elseif($status === 'confirmed')
                                             <button type="submit" name="status" value="arrived" class="btn btn-primary">
-                                                <i class="fas fa-chair"></i> Khách vào bàn
+                                                <i class="fas fa-chair"></i>
+                                                Khách vào bàn
                                             </button>
 
-                                        {{-- 3. Báo bếp --}}
-                                        @elseif($res->status == 'arrived')
+                                        {{-- 4. BÁO BẾP (đang ẩn) --}}
+                                        @elseif($status === 'arrived')
                                             <!-- <button type="submit" name="status" value="serving" class="btn btn-warning">
                                                 <i class="fas fa-fire"></i> Báo bếp nấu
                                             </button> -->
 
-                                        {{-- 4. Bếp nấu xong (ready) --}}
-                                        @elseif($res->status == 'ready')
+                                        {{-- 5. ĐÃ BƯNG MÓN --}}
+                                        @elseif($status === 'ready')
                                             <button type="submit" name="status" value="served" class="btn btn-primary">
-                                                <i class="fas fa-concierge-bell"></i> Đã bưng món
+                                                <i class="fas fa-concierge-bell"></i>
+                                                Đã bưng món
                                             </button>
 
-                                        {{-- 5. Thanh toán --}}
-                                        @elseif($res->status == 'served')
-                                            <a href="{{ route('staff.reservations.checkout', $res->id) }}" class="btn btn-success">
-                                                <i class="fas fa-cash-register"></i> Thanh toán
+                                        {{-- 6. THANH TOÁN --}}
+                                        @elseif($status === 'served')
+                                            <a href="{{ route('staff.reservations.checkout', $res->id) }}"
+                                               class="btn btn-success">
+                                                <i class="fas fa-cash-register"></i>
+                                                Thanh toán
                                             </a>
                                         @endif
 
-                                        {{-- 6. Dọn bàn khi đã thanh toán xong --}}
-                                        @if(in_array($res->status, \App\Models\Reservation::PAID_STATUSES, true))
+                                        {{-- 7. DỌN BÀN KHI ĐÃ THANH TOÁN --}}
+                                        @if($isPaid && !in_array($status, ['completed', 'cancelled'], true))
                                             <button type="submit" name="status" value="completed" class="btn btn-secondary">
-                                                <i class="fas fa-broom"></i> Xong & Dọn bàn
+                                                <i class="fas fa-broom"></i>
+                                                Xong & Dọn bàn
                                             </button>
                                         @endif
 
-                                        {{-- 7. Nút phụ: hủy đơn --}}
-                                        @if(in_array($res->status, ['pending_deposit', 'pending', 'confirmed'], true))
-                                            <button type="submit" name="status" value="cancelled"
+                                        {{-- 8. NÚT PHỤ: HỦY ĐẶT BÀN BỞI NHÂN VIÊN --}}
+                                        @if(in_array($status, [
+                                            'pending_deposit',
+                                            'pending',
+                                            'confirmed'
+                                        ], true))
+                                            <button type="submit"
+                                                    name="status"
+                                                    value="cancelled"
                                                     class="btn btn-cancel-soft"
                                                     onclick="return confirm('Hủy đơn này?')">
-                                                <i class="fas fa-times-circle"></i> Hủy đơn
+                                                <i class="fas fa-times-circle"></i>
+                                                Hủy đặt bàn
                                             </button>
                                         @endif
 
@@ -152,44 +275,85 @@
                                 </form>
 
                                 {{-- YÊU CẦU HỦY DO KHÁCH GỬI --}}
-                                @if($res->cancellation_status === 'pending')
-                                    <div class="svc-review">
-                                        <div class="svc-review-title">
-                                            <i class="fas fa-exclamation-circle"></i> Khách xin hủy
+                                @if(($res->cancellation_status ?? null) === 'pending')
+
+                                    <div class="cancellation-review-box">
+                                        <div class="cancellation-review-title">
+                                            <i class="fas fa-exclamation-circle"></i>
+                                            Khách xin hủy
                                         </div>
 
-                                        <div class="svc-review-reason" title="{{ $res->cancellation_reason ?: 'Không cung cấp' }}">
-                                            Lý do: {{ $res->cancellation_reason ?: 'Không cung cấp' }}
+                                        <div class="cancellation-review-reason"
+                                             title="{{ $res->cancellation_reason ?: 'Không cung cấp' }}">
+                                            <strong>Lý do:</strong>
+                                            {{ $res->cancellation_reason ?: 'Không cung cấp' }}
                                         </div>
 
-                                        <form action="{{ route('staff.reservations.reviewCancellation', $res->id) }}"
+                                        <form action="{{ route($role . '.reservations.reviewCancellation', $res->id) }}"
                                               method="POST"
-                                              onsubmit="return confirm('Bạn xác nhận xử lý yêu cầu hủy này?')">
+                                              onsubmit="return confirm('Bạn có chắc muốn xử lý yêu cầu hủy này?')">
                                             @csrf
 
-                                            <div class="svc-review-actions">
-                                                <button type="submit" name="decision" value="approve" class="btn btn-danger">
+                                            <div class="cancellation-review-actions">
+                                                <button type="submit"
+                                                        name="decision"
+                                                        value="approve"
+                                                        class="btn btn-success">
+                                                    <i class="fas fa-check"></i>
                                                     Duyệt hủy
                                                 </button>
-                                                <button type="submit" name="decision" value="reject" class="btn btn-secondary">
+
+                                                <button type="submit"
+                                                        name="decision"
+                                                        value="reject"
+                                                        class="btn btn-danger">
+                                                    <i class="fas fa-times"></i>
                                                     Từ chối
                                                 </button>
                                             </div>
                                         </form>
                                     </div>
+
+                                @elseif(($res->cancellation_status ?? null) === 'approved')
+
+                                    <div class="cancellation-result approved">
+                                        <i class="fas fa-check-circle"></i>
+                                        Đã duyệt yêu cầu hủy
+                                    </div>
+
+                                @elseif(($res->cancellation_status ?? null) === 'rejected')
+
+                                    <div class="cancellation-result rejected">
+                                        <i class="fas fa-times-circle"></i>
+                                        Đã từ chối yêu cầu hủy
+                                    </div>
+
                                 @endif
                             </td>
                         </tr>
-                        @empty
-                        <tr><td colspan="4" class="text-center py-5 text-muted">📭 Hiện không có yêu cầu đặt bàn nào.</td></tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
+
+                    @empty
+                        <tr>
+                            <td colspan="5" class="empty-reservations">
+                                <span class="empty-icon">📅</span>
+                                <strong>Chưa có đơn đặt bàn nào</strong>
+
+                                <div class="reservation-muted">
+                                    Các yêu cầu đặt bàn sẽ hiển thị tại đây.
+                                </div>
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
         </div>
+
+        @if(method_exists($reservations, 'links'))
+            <div class="p-3">
+                {{ $reservations->links() }}
+            </div>
+        @endif
+
     </div>
 </div>
-@if(session('auto_print'))
-<script>window.addEventListener('load', () => window.print());</script>
-@endif
 @endsection

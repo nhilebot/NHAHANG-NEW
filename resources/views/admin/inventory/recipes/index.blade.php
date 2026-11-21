@@ -19,7 +19,7 @@
     <div class="inv-stats">
         <div class="inv-stat"><p>Tổng số món</p><b>{{ $totalMenus }}</b></div>
         <div class="inv-stat {{ $noRecipe ? 'warn' : '' }}"><p>Món chưa có công thức</p><b>{{ $noRecipe }}</b></div>
-        <div class="inv-stat {{ $sampleCount ? 'warn' : '' }}"><p>Công thức minh họa (cần xác nhận)</p><b>{{ $sampleCount }}</b></div>
+        <div class="inv-stat {{ $sampleCount ? 'warn' : '' }}"><p>Công thức giả lập (phục vụ kiểm thử)</p><b>{{ $sampleCount }}</b></div>
     </div>
 
     @if($noRecipe > 0)
@@ -68,8 +68,11 @@
                     <td class="r">{{ $r ? $r->items_count : '—' }}</td>
                     <td>
                         @if(!$r)<span class="inv-badge low">Chưa có công thức</span>
-                        @elseif($r->is_sample)<span class="inv-badge low">Minh họa, cần xác nhận</span>
-                        @else<span class="inv-badge ok">Đã xác nhận</span>@endif
+                        @elseif($r->is_sample)
+    <span class="inv-badge low">Công thức giả lập</span>
+@else
+    <span class="inv-badge ok">Đã kiểm chứng thực tế</span>
+@endif
                     </td>
                     <td>
                         <div class="inv-actions">
