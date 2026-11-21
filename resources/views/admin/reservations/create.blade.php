@@ -3,6 +3,65 @@
 @section('admin_content')
 @push('styles')
 <link rel="stylesheet" href="{{ asset('css/admin/reservations-create.css') }}?v=1">
+<style>
+    /* ===== Thẻ món trong modal ===== */
+    .food-card-admin {
+        background: #fff;
+        border-radius: 12px;
+        border: 1px solid #edf2f7;
+        overflow: hidden;
+        text-align: center;
+        transition: box-shadow .2s, border-color .2s;
+    }
+    .food-card-admin.is-selected {
+        border-color: #D4AF37;
+        box-shadow: 0 4px 14px rgba(212, 175, 55, .25);
+    }
+    .food-card-admin img { width: 100%; height: 130px; object-fit: cover; }
+    .food-card-admin .food-info { padding: 12px 10px 15px; }
+    .food-card-admin .food-name { font-weight: 700; font-size: 14px; color: #1A2228; margin-bottom: 5px; }
+    .food-card-admin .food-price { color: #D4AF37; font-weight: 700; margin-bottom: 12px; }
+
+    .btn-add-item {
+        background: #1A2228; color: #fff; border: none;
+        padding: 7px 20px; border-radius: 20px; cursor: pointer;
+        transition: background .2s;
+    }
+    .btn-add-item:hover { background: #2d3a44; }
+
+    /* ===== Bộ đếm - / + ===== */
+    .qty-stepper {
+        display: inline-flex; align-items: center; gap: 4px;
+        background: #F5F1E6; border: 1px solid #D4AF37;
+        border-radius: 24px; padding: 3px;
+    }
+    .qty-stepper .qty-btn {
+        width: 30px; height: 30px; border-radius: 50%;
+        border: none; background: #1A2228; color: #D4AF37;
+        font-size: 18px; font-weight: 700; line-height: 1;
+        cursor: pointer; display: flex; align-items: center; justify-content: center;
+        transition: transform .1s, background .2s;
+    }
+    .qty-stepper .qty-btn:hover { background: #D4AF37; color: #1A2228; }
+    .qty-stepper .qty-btn:active { transform: scale(.9); }
+    .qty-stepper .qty-value {
+        min-width: 32px; text-align: center;
+        font-weight: 700; font-size: 15px; color: #1A2228;
+    }
+
+    /* ===== Giỏ món đã chọn ===== */
+    .cart-row {
+        display: flex; justify-content: space-between; align-items: center;
+        gap: 12px; padding: 10px 0; border-bottom: 1px solid #F0F0F0;
+    }
+    .cart-row:last-child { border-bottom: none; }
+    .cart-row .cart-name { flex: 1; font-weight: 600; color: #1A2228; }
+    .cart-row .cart-remove {
+        background: none; border: none; color: #e74c3c;
+        font-size: 16px; font-weight: 700; cursor: pointer; padding: 4px 8px;
+    }
+    .cart-total { margin-top: 12px; text-align: right; font-weight: 700; color: #1A2228; }
+</style>
 @endpush
 
 <div class="admin-booking-container">
@@ -23,7 +82,7 @@
             ? route('admin.reservations.store')
             : route('staff.reservations.store') }}" method="POST">
             @csrf
-            
+
             <!-- Flag ẩn để Backend biết đây là khách đến trực tiếp -->
             <input type="hidden" name="is_walk_in" value="1">
 
@@ -52,31 +111,31 @@
                     @foreach($tables as $table)
                     @php $isUnavailable = in_array($table->id, $bookedTableIds ?? []); @endphp
                     <div class="table-item">
-                        <input type="radio" name="table_id" value="{{ $table->id }}" id="table{{ $table->id }}" 
+                        <input type="radio" name="table_id" value="{{ $table->id }}" id="table{{ $table->id }}"
                                {{ $isUnavailable ? 'disabled' : '' }} required>
                         <label for="table{{ $table->id }}" id="label-{{ $table->id }}">
-    <strong>{{ $table->name }}</strong>
-    <div id="status-text-{{ $table->id }}">
-        @if($table->status === 'empty' && !$isUnavailable)
-            <small style="color: #D4AF37;">(Sẵn sàng)</small>
-        @elseif($table->status === 'cleaning')
-            @php
-                // Ép kiểu chắc chắn để tránh lỗi null
-                $cleanupTime = $table->cleanup_started_at ? \Carbon\Carbon::parse($table->cleanup_started_at) : now();
-                $secondsPassed = $cleanupTime->diffInSeconds(now());
-                $secondsLeft = 60 - $secondsPassed;
-                $secondsLeft = $secondsLeft > 0 ? $secondsLeft : 0;
-            @endphp
-            <small style="color: #e74c3c;" class="cleaning-wrapper" data-id="{{ $table->id }}" data-left="{{ $secondsLeft }}">
-                🧹 Dọn dẹp (<span id="timer-{{ $table->id }}">{{ $secondsLeft }}</span>s)
-            </small>
-        @elseif($isUnavailable)
-            <small style="color: #999;">(Đã đặt)</small>
-        @else
-            <small style="color: #999;">(Đã đặt)</small>
-        @endif
-    </div>
-</label>
+                            <strong>{{ $table->name }}</strong>
+                            <div id="status-text-{{ $table->id }}">
+                                @if($table->status === 'empty' && !$isUnavailable)
+                                    <small style="color: #D4AF37;">(Sẵn sàng)</small>
+                                @elseif($table->status === 'cleaning')
+                                    @php
+                                        // Ép kiểu chắc chắn để tránh lỗi null
+                                        $cleanupTime = $table->cleanup_started_at ? \Carbon\Carbon::parse($table->cleanup_started_at) : now();
+                                        $secondsPassed = $cleanupTime->diffInSeconds(now());
+                                        $secondsLeft = 60 - $secondsPassed;
+                                        $secondsLeft = $secondsLeft > 0 ? $secondsLeft : 0;
+                                    @endphp
+                                    <small style="color: #e74c3c;" class="cleaning-wrapper" data-id="{{ $table->id }}" data-left="{{ $secondsLeft }}">
+                                        🧹 Dọn dẹp (<span id="timer-{{ $table->id }}">{{ $secondsLeft }}</span>s)
+                                    </small>
+                                @elseif($isUnavailable)
+                                    <small style="color: #999;">(Đã đặt)</small>
+                                @else
+                                    <small style="color: #999;">(Đã đặt)</small>
+                                @endif
+                            </div>
+                        </label>
                     </div>
                     @endforeach
                 </div>
@@ -88,7 +147,8 @@
 
             <div id="admin-cart-display" style="display:none; margin-top: 20px; padding: 25px; background: #FDFBF7; border-radius: 12px; border: 1px solid #EAEAEA;">
                 <h6 style="font-weight: 700; color: #1A2228; margin-bottom: 15px;">Thực đơn đã chọn:</h6>
-                <div id="cart-items-list" style="font-size: 14px; color: #4A5568;"></div>
+                <div id="cart-items-list"></div>
+                <div class="cart-total">Tổng: <span id="cart-total-qty">0</span> món</div>
                 <div id="hidden-food-inputs"></div>
             </div>
 
@@ -107,13 +167,20 @@
             <div class="modal-body" style="background: #FAFAFA; max-height: 60vh; overflow-y: auto; padding: 20px;">
                 <div class="menu-grid-admin" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px;">
                     @foreach($menus as $menu)
-                    
-                    <div class="food-card-admin" style="background: #fff; border-radius: 12px; border: 1px solid #edf2f7; overflow: hidden; text-align: center; padding-bottom: 15px;">
-                        <img src="{{ asset($menu->image) }}" style="width: 100%; height: 130px; object-fit: cover;" onerror="this.src='https://via.placeholder.com/200x130'">
-                        <div style="padding: 10px;">
-                            <div style="font-weight: 700; font-size: 14px; color: #1A2228; margin-bottom: 5px;">{{ $menu->name }}</div>
-                            <div style="color: #D4AF37; font-weight: 700; margin-bottom: 10px;">{{ number_format($menu->price) }}đ</div>
-                            <button type="button" onclick="adminAddFood({{ $menu->id }}, '{{ $menu->name }}')" class="btn-add-item" style="background: #1A2228; color: #fff; border: none; padding: 7px 20px; border-radius: 20px; cursor: pointer;">+ Thêm món</button>
+                    <div class="food-card-admin" data-id="{{ $menu->id }}" data-name="{{ $menu->name }}">
+                        <img src="{{ asset($menu->image) }}" alt="{{ $menu->name }}"
+                             onerror="this.src='https://via.placeholder.com/200x130'">
+                        <div class="food-info">
+                            <div class="food-name">{{ $menu->name }}</div>
+                            <div class="food-price">{{ number_format($menu->price) }}đ</div>
+
+                            <button type="button" class="btn-add-item" data-action="inc">+ Thêm món</button>
+
+                            <div class="qty-stepper" style="display: none;">
+                                <button type="button" class="qty-btn" data-action="dec">−</button>
+                                <span class="qty-value">0</span>
+                                <button type="button" class="qty-btn" data-action="inc">+</button>
+                            </div>
                         </div>
                     </div>
                     @endforeach
@@ -132,13 +199,13 @@
     // --- Tự động điền Ngày & Giờ hiện tại cho khách tại quầy ---
     document.addEventListener("DOMContentLoaded", function() {
         const now = new Date();
-        
+
         // Format YYYY-MM-DD
         const year = now.getFullYear();
         const month = String(now.getMonth() + 1).padStart(2, '0');
         const day = String(now.getDate()).padStart(2, '0');
         document.getElementById('auto_date').value = `${year}-${month}-${day}`;
-        
+
         // Format HH:MM
         const hours = String(now.getHours()).padStart(2, '0');
         const minutes = String(now.getMinutes()).padStart(2, '0');
@@ -146,55 +213,116 @@
     });
 
     // --- Quản lý giỏ hàng ---
-    var adminCart = [];
+    var adminCart = {}; // { id: {name, qty} }
 
-    window.adminAddFood = function(id, name) {
-        var exist = adminCart.find(function(f) { return f.id === id; });
-        if(exist) {
-            exist.qty++;
+    function escapeHtml(str) {
+        var div = document.createElement('div');
+        div.textContent = str;
+        return div.innerHTML;
+    }
+
+    function changeQty(id, name, delta) {
+        var item = adminCart[id];
+        var newQty = (item ? item.qty : 0) + delta;
+
+        if (newQty <= 0) {
+            delete adminCart[id];
         } else {
-            adminCart.push({id: id, name: name, qty: 1});
+            adminCart[id] = { name: name, qty: newQty };
         }
 
+        syncModalCards();
         renderAdminCart();
 
+        if (delta > 0) showToast('✔️ ' + name + ' (x' + newQty + ')');
+    }
+
+    function showToast(msg) {
         var toast = document.getElementById('toast-msg');
-        if(toast) {
-            toast.innerText = "✔️ Đã thêm: " + name;
-            toast.style.display = 'block';
-            setTimeout(function() {
-                toast.style.display = 'none';
-            }, 1000);
-        }
-    };
+        if (!toast) return;
+        toast.innerText = msg;
+        toast.style.display = 'block';
+        clearTimeout(window._toastTimer);
+        window._toastTimer = setTimeout(function () { toast.style.display = 'none'; }, 1000);
+    }
 
-    window.removeAdminFood = function(id) {
-        adminCart = adminCart.filter(function(f) { return f.id !== id; });
-        renderAdminCart();
-    };
+    // Cập nhật giao diện các thẻ món trong modal
+    function syncModalCards() {
+        document.querySelectorAll('.food-card-admin').forEach(function (card) {
+            var id = card.dataset.id;
+            var item = adminCart[id];
+            var addBtn = card.querySelector('.btn-add-item');
+            var stepper = card.querySelector('.qty-stepper');
+            var qtyEl = card.querySelector('.qty-value');
 
+            if (item) {
+                addBtn.style.display = 'none';
+                stepper.style.display = 'inline-flex';
+                qtyEl.textContent = item.qty;
+                card.classList.add('is-selected');
+            } else {
+                addBtn.style.display = '';
+                stepper.style.display = 'none';
+                card.classList.remove('is-selected');
+            }
+        });
+    }
+
+    // Hiển thị giỏ dưới form + tạo input ẩn gửi lên server
     function renderAdminCart() {
         var display = document.getElementById('admin-cart-display');
         var list = document.getElementById('cart-items-list');
         var hidden = document.getElementById('hidden-food-inputs');
-        
-        if(!display || !list || !hidden) return;
+        var totalEl = document.getElementById('cart-total-qty');
+        if (!display || !list || !hidden) return;
 
-        if(adminCart.length > 0) {
-            display.style.display = 'block';
-            list.innerHTML = adminCart.map(function(f) {
-                return '<div style="display:flex; justify-content:space-between; margin-bottom:8px; border-bottom:1px solid #F0F0F0; padding-bottom:8px;">' +
-                       '<span>• ' + f.name + ' <strong>(x' + f.qty + ')</strong></span>' +
-                       '<span style="color: #e74c3c; cursor: pointer; font-weight: bold;" onclick="removeAdminFood(' + f.id + ')">✕</span>' +
-                       '</div>';
-            }).join('');
-            
-            hidden.innerHTML = adminCart.map(function(f) {
-                return '<input type="hidden" name="foods[' + f.id + '][quantity]" value="' + f.qty + '">';
-            }).join('');
-        } else {
+        var ids = Object.keys(adminCart);
+        if (ids.length === 0) {
             display.style.display = 'none';
+            list.innerHTML = '';
+            hidden.innerHTML = '';
+            return;
         }
+
+        display.style.display = 'block';
+        var total = 0;
+
+        list.innerHTML = ids.map(function (id) {
+            var f = adminCart[id];
+            total += f.qty;
+            return '<div class="cart-row" data-id="' + id + '" data-name="' + escapeHtml(f.name) + '">' +
+                       '<span class="cart-name">' + escapeHtml(f.name) + '</span>' +
+                       '<div class="qty-stepper">' +
+                           '<button type="button" class="qty-btn" data-action="dec">−</button>' +
+                           '<span class="qty-value">' + f.qty + '</span>' +
+                           '<button type="button" class="qty-btn" data-action="inc">+</button>' +
+                       '</div>' +
+                       '<button type="button" class="cart-remove" data-action="remove" title="Xóa món">✕</button>' +
+                   '</div>';
+        }).join('');
+
+        hidden.innerHTML = ids.map(function (id) {
+            return '<input type="hidden" name="foods[' + id + '][quantity]" value="' + adminCart[id].qty + '">';
+        }).join('');
+
+        totalEl.textContent = total;
     }
+
+    // Một handler chung cho cả modal và giỏ hàng (event delegation)
+    document.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-action]');
+        if (!btn) return;
+
+        var holder = btn.closest('.food-card-admin, .cart-row');
+        if (!holder) return;
+
+        var id = holder.dataset.id;
+        var name = holder.dataset.name;
+        var action = btn.dataset.action;
+
+        if (action === 'inc') changeQty(id, name, 1);
+        else if (action === 'dec') changeQty(id, name, -1);
+        else if (action === 'remove') changeQty(id, name, -(adminCart[id] ? adminCart[id].qty : 0));
+    });
 </script>
 @endsection

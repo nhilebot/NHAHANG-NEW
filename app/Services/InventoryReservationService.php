@@ -7,8 +7,7 @@ use App\Models\ReservationItem;
 use App\Models\ReservationItemIngredient;
 use App\Models\StockMovement;
 use Illuminate\Support\Facades\DB;
-use InvalidArgumentException;
-
+use DomainException;
 class InventoryReservationService
 {
     public function __construct(
@@ -56,13 +55,13 @@ class InventoryReservationService
             $recipe = $item->menu?->recipe;
 
             if (!$recipe) {
-                throw new InvalidArgumentException(
+                throw new DomainException(
                     "Món \"{$item->menu_name}\" chưa có công thức."
                 );
             }
 
             if ($recipe->is_sample) {
-                throw new InvalidArgumentException(
+                throw new DomainException(
                     "Công thức món \"{$item->menu_name}\" vẫn là công thức minh họa."
                 );
             }
@@ -72,7 +71,7 @@ class InventoryReservationService
                 ->values();
 
             if ($recipeItems->isEmpty()) {
-                throw new InvalidArgumentException(
+                throw new DomainException(
                     "Công thức món \"{$item->menu_name}\" chưa có nguyên liệu."
                 );
             }
@@ -84,7 +83,7 @@ class InventoryReservationService
                 $ingredient = $recipeItem->ingredient;
 
                 if (!$ingredient || !$ingredient->is_active) {
-                    throw new InvalidArgumentException(
+                    throw new DomainException(
                         "Có nguyên liệu không còn hoạt động trong công thức món \"{$item->menu_name}\"."
                     );
                 }
@@ -92,7 +91,7 @@ class InventoryReservationService
                 $perPortion = $recipeItem->quantityInStockUnit();
 
                 if ($perPortion <= 0) {
-                    throw new InvalidArgumentException(
+                    throw new DomainException(
                         "Định lượng nguyên liệu không hợp lệ."
                     );
                 }
@@ -127,7 +126,7 @@ class InventoryReservationService
                 );
 
                 if ($available < $requirement['required']) {
-                    throw new InvalidArgumentException(
+                    throw new DomainException(
                         "Không đủ nguyên liệu \"{$ingredient->name}\". "
                         . "Có thể giữ: {$available} {$ingredient->unit}; "
                         . "cần: {$requirement['required']} {$ingredient->unit}."
@@ -261,7 +260,7 @@ class InventoryReservationService
                 $portionQuantity = (int) $usage->portion_quantity;
 
                 if ($cancelledPortions > $portionQuantity) {
-                    throw new InvalidArgumentException(
+                    throw new DomainException(
                         'Số phần hủy vượt quá số phần đang được theo dõi nguyên liệu.'
                     );
                 }
@@ -300,7 +299,7 @@ class InventoryReservationService
                 );
 
                 if ($remaining > $availableExported) {
-                    throw new InvalidArgumentException(
+                    throw new DomainException(
                         'Số lượng nguyên liệu cần xử lý vượt quá lượng đã xuất kho.'
                     );
                 }

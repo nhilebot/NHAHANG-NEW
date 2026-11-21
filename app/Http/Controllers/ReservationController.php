@@ -730,130 +730,189 @@ return redirect()->route($billRoute, $id)
         return view('admin.reservations.create', compact('menus', 'tables'));
     }
 
-    public function staffStore(Request $request)
-    {
-        // 1. Kiểm tra xem có phải khách đến trực tiếp (Walk-in) hay không
-        $isWalkIn = $request->has('is_walk_in');
+   
+public function staffStore(Request $request)
+{
+    // 1. Kiểm tra xem có phải khách đến trực tiếp (Walk-in) hay không
+    $isWalkIn = $request->has('is_walk_in');
 
-        // 2. Validate dữ liệu linh hoạt
-        $rules = [
-    'reservation_date' => 'required|date',
-    'reservation_time' => 'required',
-    'table_id'         => 'required|integer|exists:tables,id',
+    // 2. Validate dữ liệu
+    $rules = [
+        'reservation_date' => 'required|date',
+        'reservation_time' => 'required',
+        'table_id'         => 'required|integer|exists:tables,id',
+        'foods'            => 'nullable|array',
+        'foods.*'          => 'array',
+        'foods.*.quantity' => 'required|integer|min:0|max:999',
+    ];
 
-    // Kiểm tra danh sách món ăn
-    'foods' => 'nullable|array',
-    'foods.*' => 'array',
-    'foods.*.quantity' => 'required|integer|min:0|max:999',
-];
+    // Chỉ bắt buộc tên và SĐT nếu KHÔNG phải khách Walk-in
+    if (!$isWalkIn) {
+        $rules['full_name'] = 'required|string|max:255';
+        $rules['phone']     = 'required|string|max:20';
+        $rules['reservation_date'] .= '|after_or_equal:today';
+    }
 
-        // Chỉ bắt buộc tên và SĐT nếu KHÔNG phải khách Walk-in
-        if (!$isWalkIn) {
-            $rules['full_name'] = 'required|string|max:255';
-            $rules['phone']     = 'required|string|max:20';
-            $rules['reservation_date'] .= '|after_or_equal:today';
+    $request->validate($rules);
+
+    $selectedDate = $request->input('reservation_date');
+    $selectedTime = $request->input('reservation_time');
+
+    $now = now('Asia/Ho_Chi_Minh');
+    $today = $now->toDateString();
+    $currentTime = $now->format('H:i');
+
+    if (!$isWalkIn) {
+        if ($selectedDate < $today) {
+            return back()->withInput()->withErrors([
+                'reservation_date' => 'Ngày đặt bàn đã qua. Vui lòng chọn ngày khác.',
+            ]);
         }
 
-        $request->validate($rules);
-        $selectedDate = $request->input('reservation_date');
-$selectedTime = $request->input('reservation_time');
-
-$now = now('Asia/Ho_Chi_Minh');
-$today = $now->toDateString();
-$currentTime = $now->format('H:i');
-
-
-if (!$isWalkIn) {
-    if ($selectedDate < $today) {
-        return back()->withInput()->withErrors([
-            'reservation_date' => 'Ngày đặt bàn đã qua. Vui lòng chọn ngày khác.',
-        ]);
+        if ($selectedDate === $today && $selectedTime <= $currentTime) {
+            return back()->withInput()->withErrors([
+                'reservation_time' => 'Giờ đặt bàn đã qua. Vui lòng chọn giờ khác.',
+            ]);
+        }
     }
 
-    if ($selectedDate === $today && $selectedTime <= $currentTime) {
-        return back()->withInput()->withErrors([
-            'reservation_time' => 'Giờ đặt bàn đã qua. Vui lòng chọn giờ khác.',
-        ]);
-    }
-}
+    // 3. Xử lý danh sách món ăn
+    $cartData = [];
+    $totalAmount = 0;
 
-        // 3. Xử lý mảng món ăn nhân viên gọi trực tiếp từ form
-        $cartData = [];
-        $totalAmount = 0;
+    if ($request->has('foods')) {
+        foreach ($request->foods as $foodId => $details) {
+            $menu = Menu::find($foodId);
 
-        if ($request->has('foods')) {
-            foreach ($request->foods as $foodId => $details) {
-                $menu = \App\Models\Menu::find($foodId);
-                if ($menu) {
-                    $qty = (int) $details['quantity'];
-                    $subTotal = $menu->price * $qty;
-                    $totalAmount += $subTotal;
-                    
-                    $cartData[] = [
-                        'id'       => $menu->id,
-                        'name'     => $menu->name,
-                        'price'    => $menu->price,
-                        'quantity' => $qty,
-                        'image'    => $menu->image,
-                    ];
-                }
+            if ($menu) {
+                $qty = (int) $details['quantity'];
+                $subTotal = $menu->price * $qty;
+                $totalAmount += $subTotal;
+
+                $cartData[] = [
+                    'id'       => $menu->id,
+                    'name'     => $menu->name,
+                    'price'    => $menu->price,
+                    'quantity' => $qty,
+                    'image'    => $menu->image,
+                ];
             }
         }
-
-        try {
-            DB::transaction(function () use ($request, $isWalkIn, $cartData, $totalAmount) {
-                if (!Table::lockIfAvailableForBooking((int) $request->table_id)) {
-                    throw new \DomainException('Bàn này hiện đang được sử dụng, đã đặt hoặc đang dọn. Vui lòng chọn bàn khác.');
-                }
-
-                $reservation                   = new Reservation();
-                $reservation->user_id          = auth()->id();
-                $reservation->full_name        = $request->full_name ?? 'Khách vãng lai';
-                $reservation->email            = auth()->user()->email ?? null;
-                $reservation->phone            = $request->phone ?? null;
-                $reservation->reservation_date = $request->reservation_date;
-                $reservation->reservation_time = $request->reservation_time;
-                $reservation->table_id         = $request->table_id;
-                $reservation->notes            = $request->notes;
-                $reservation->status           = $isWalkIn ? 'arrived' : 'confirmed';
-                $reservation->payment_status   = 'unpaid';
-                $reservation->total_price      = $totalAmount;
-                $reservation->cart_data        = $cartData;
-                $reservation->save();
-
-                $tableStatus = $isWalkIn ? 'occupied' : 'reserved';
-                Table::whereKey($request->table_id)->update(['status' => $tableStatus]);
-
-                // Món do nhân viên nhập: mỗi món một dòng reservation_items (bỏ món số lượng 0)
-                $staffLines = array_values(array_filter($cartData, fn ($c) => (int) $c['quantity'] > 0));
-                app(\App\Services\ReservationItemService::class)->addLines(
-                    $reservation, $staffLines, \App\Models\ReservationItem::SOURCE_STAFF_WALKIN, auth()->id()
-                );
-
-                if ($isWalkIn && count($cartData) > 0) {
-                    $order = \App\Models\Order::create([
-                        'user_id'        => auth()->id(),
-                        'reservation_id' => $reservation->id,
-                        'table_number'    => $request->table_id,
-                        'total_price'    => $totalAmount,
-                        'status'         => 'pending',
-                    ]);
-
-                    // order_items của hóa đơn được sinh từ reservation_items
-                    app(\App\Services\ReservationItemService::class)->syncCaches($reservation);
-                }
-            });
-        } catch (\DomainException $e) {
-            return back()->withInput()->with('error', $e->getMessage());
-        }
-
-        $route = (int) auth()->user()->role_id === 2
-    ? 'admin.reservations.index'
-    : 'staff.reservations.index';
-
-return redirect()->route($route)
-    ->with('success', 'Đã mở bàn và chuyển Order xuống bếp thành công!');
     }
+
+    try {
+        DB::transaction(function () use (
+            $request,
+            $isWalkIn,
+            $cartData,
+            $totalAmount
+        ) {
+            // 4. Kiểm tra và khóa bàn
+            if (!Table::lockIfAvailableForBooking((int) $request->table_id)) {
+                throw new \DomainException(
+                    'Bàn này hiện đang được sử dụng, đã đặt hoặc đang dọn. Vui lòng chọn bàn khác.'
+                );
+            }
+
+            // 5. KIỂM TRA TỒN KHO MÓN ĂN (menus.stock)
+            // Khóa các dòng menu để tránh hai đơn cùng sử dụng tồn kho.
+            $menuIds = collect($cartData)
+                ->filter(fn ($item) => (int) $item['quantity'] > 0)
+                ->pluck('id')
+                ->unique();
+
+            $lockedMenus = Menu::whereIn('id', $menuIds)
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            foreach ($cartData as $item) {
+                $quantity = (int) $item['quantity'];
+
+                if ($quantity <= 0) {
+                    continue;
+                }
+
+                $menu = $lockedMenus->get($item['id']);
+
+                if (!$menu) {
+                    throw new \DomainException(
+                        'Món ăn không còn tồn tại. Vui lòng tải lại trang.'
+                    );
+                }
+
+                if ((int) $menu->stock < $quantity) {
+                    throw new \DomainException(
+                        "Món '{$menu->name}' không đủ số lượng tồn kho. Hiện chỉ còn {$menu->stock} phần."
+                    );
+                }
+            }
+
+            // 6. Tạo thông tin đặt bàn
+            $reservation = new Reservation();
+            $reservation->user_id          = auth()->id();
+            $reservation->full_name        = $request->full_name ?? 'Khách vãng lai';
+            $reservation->email            = auth()->user()->email ?? null;
+            $reservation->phone            = $request->phone ?? null;
+            $reservation->reservation_date = $request->reservation_date;
+            $reservation->reservation_time = $request->reservation_time;
+            $reservation->table_id         = $request->table_id;
+            $reservation->notes            = $request->notes;
+            $reservation->status           = $isWalkIn ? 'arrived' : 'confirmed';
+            $reservation->payment_status   = 'unpaid';
+            $reservation->total_price      = $totalAmount;
+            $reservation->cart_data        = $cartData;
+            $reservation->save();
+
+            // 7. Cập nhật trạng thái bàn
+            $tableStatus = $isWalkIn ? 'occupied' : 'reserved';
+
+            Table::whereKey($request->table_id)->update([
+                'status' => $tableStatus,
+            ]);
+
+            // 8. Tạo các dòng món ăn
+            // Bỏ qua món có số lượng bằng 0.
+            $staffLines = array_values(array_filter(
+                $cartData,
+                fn ($item) => (int) $item['quantity'] > 0
+            ));
+
+            app(\App\Services\ReservationItemService::class)->addLines(
+                $reservation,
+                $staffLines,
+                \App\Models\ReservationItem::SOURCE_STAFF_WALKIN,
+                auth()->id()
+            );
+
+            // 9. Tạo Order nếu là khách Walk-in
+            if ($isWalkIn && count($cartData) > 0) {
+                \App\Models\Order::create([
+                    'user_id'        => auth()->id(),
+                    'reservation_id' => $reservation->id,
+                    'table_number'   => $request->table_id,
+                    'total_price'    => $totalAmount,
+                    'status'         => 'pending',
+                ]);
+
+                // Đồng bộ dữ liệu hóa đơn
+                app(\App\Services\ReservationItemService::class)
+                    ->syncCaches($reservation);
+            }
+        });
+    } catch (\DomainException $e) {
+        return back()->withInput()->with('error', $e->getMessage());
+    }
+
+    // 10. Điều hướng sau khi tạo thành công
+    $route = (int) auth()->user()->role_id === 2
+        ? 'admin.reservations.index'
+        : 'staff.reservations.index';
+
+    return redirect()->route($route)
+        ->with('success', 'Đã mở bàn và chuyển Order xuống bếp thành công!');
+}
+
 
     public function editItems($id)
     {
