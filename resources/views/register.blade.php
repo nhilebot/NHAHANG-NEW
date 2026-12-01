@@ -155,7 +155,7 @@ $(document).ready(function () {
                     title: 'Đăng ký thành công!',
                     text: 'Đang chuyển đến trang đăng nhập...',
                     showConfirmButton: false,
-                    timer: 3000,
+                    timer: 1500,
                     timerProgressBar: true
                 }).then(function () {
                     window.location.href = "{{ route('login') }}";
