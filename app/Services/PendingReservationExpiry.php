@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 
 class PendingReservationExpiry
 {
-    public const PAYMENT_WINDOW_MINUTES = 30;
+    public const PAYMENT_WINDOW_MINUTES = 30; // Thời gian chờ thanh toán tiền cọc (phút)
 
     public function __construct(
         private InventoryReservationService $inventoryReservationService
