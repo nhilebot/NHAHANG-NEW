@@ -316,12 +316,51 @@
 
                                 @elseif(($res->cancellation_status ?? null) === 'approved')
 
-                                    <div class="cancellation-result approved">
-                                        <i class="fas fa-check-circle"></i>
-                                        Đã duyệt yêu cầu hủy
-                                    </div>
+    <div class="cancellation-result approved">
+        <i class="fas fa-check-circle"></i>
+        Đã duyệt yêu cầu hủy
+    </div>
 
-                                @elseif(($res->cancellation_status ?? null) === 'rejected')
+    {{-- QUẢN LÝ HOÀN TIỀN CỌC --}}
+    @if(($res->refund_status ?? null) === 'pending')
+
+        <div class="cancellation-review-box">
+            <div class="cancellation-review-title">
+                <i class="fas fa-money-bill-wave"></i>
+                Tiền cọc đang chờ hoàn
+            </div>
+
+            <div class="reservation-muted">
+                Số tiền cọc:
+                <strong>
+                    {{ number_format($res->deposit_amount ?? 0, 0, ',', '.') }}đ
+                </strong>
+            </div>
+
+            <form action="{{ route('staff.reservations.confirmRefund', $res->id) }}"
+                  method="POST"
+                  onsubmit="return confirm('Bạn đã thực sự chuyển khoản hoàn tiền cho khách chưa?')">
+                @csrf
+
+                <button type="submit" class="btn btn-success">
+                    <i class="fas fa-check-circle"></i>
+                    Đánh dấu đã hoàn cọc
+                </button>
+            </form>
+        </div>
+
+    @elseif(($res->refund_status ?? null) === 'refunded')
+
+        <div class="cancellation-result approved">
+            <i class="fas fa-check-circle"></i>
+            Đã hoàn cọc
+            <div class="reservation-muted">
+                Thời gian:
+                {{ $res->refunded_at?->format('d/m/Y H:i') ?? '—' }}
+            </div>
+        </div>
+
+    @endif
 
                                     <div class="cancellation-result rejected">
                                         <i class="fas fa-times-circle"></i>

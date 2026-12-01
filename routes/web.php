@@ -164,10 +164,11 @@ Route::delete('/orders/{id}', [OrderController::class, 'destroy'])->name('orders
         // Quản lý đặt bàn & đơn hàng
         Route::get('/reservations', [ReservationController::class, 'adminIndex'])->name('reservations.index');
         Route::post('/reservations/{id}/update-status', [ReservationController::class, 'updateStatus'])->name('reservations.updateStatus');
-        Route::post('/reservations/{id}/review-cancellation', [
-    ReservationController::class,
-    'reviewCancellation',
-])->name('reservations.reviewCancellation');
+        Route::post('/reservations/{id}/review-cancellation', [ReservationController::class, 'reviewCancellation',])->name('reservations.reviewCancellation');
+Route::post(
+    '/reservations/{id}/confirm-refund',
+    [ReservationController::class, 'confirmRefund']
+)->name('reservations.confirmRefund');
         Route::post('/reservations/{id}/pay', [ReservationController::class, 'pay'])->name('reservations.pay');
         Route::post('/reservations/{id}/promotion', [ReservationPromotionController::class, 'staffApply'])->name('reservations.promotion.apply');
         Route::delete('/reservations/{id}/promotion', [ReservationPromotionController::class, 'staffRemove'])->name('reservations.promotion.remove');
@@ -183,6 +184,10 @@ Route::post(
     '/reservations/{id}/review-cancellation',
     [ReservationController::class, 'reviewCancellation']
 )->name('reservations.reviewCancellation');
+Route::post(
+    '/reservations/{id}/confirm-refund',
+    [ReservationController::class, 'confirmRefund']
+)->name('reservations.confirmRefund');
     // 🟢 Tuyến đường xem lịch (Không bị chặn)
     Route::get('/schedule', [\App\Http\Controllers\StaffDashboardController::class, 'schedule'])->name('schedule');
 

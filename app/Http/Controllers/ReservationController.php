@@ -480,7 +480,14 @@ if (!empty($activeQuantities)) {
 $reservation->cancellation_status = 'approved';
 $reservation->cancellation_reviewed_at = now();
 $reservation->cancellation_reviewed_by = auth()->id();
+
 $reservation->status = 'cancelled';
+
+// Ghi nhận tiền cọc đang chờ hoàn.
+$reservation->refund_status = 'pending';
+$reservation->refunded_at = null;
+$reservation->refunded_by = null;
+
 $reservation->save();
 
             // Chỉ hủy đơn món ăn liên kết chính xác với lượt đặt bàn này.
@@ -503,11 +510,46 @@ $reservation->save();
     return back()->with(
         'success',
         $data['decision'] === 'approve'
-            ? 'Đã duyệt hủy đặt bàn. Tiền cọc không tự động hoàn lại.'
+            ? 'Đã duyệt hủy đặt bàn. Tiền cọc đang chờ hoàn.'
             : 'Đã từ chối yêu cầu hủy đặt bàn.'
     );
 }
+public function confirmRefund($id)
+{
+    try {
+        \Illuminate\Support\Facades\DB::transaction(function () use ($id) {
+            $reservation = \App\Models\Reservation::lockForUpdate()
+                ->findOrFail($id);
 
+            if (
+                $reservation->status !== 'cancelled'
+                || $reservation->cancellation_status !== 'approved'
+            ) {
+                throw new \DomainException(
+                    'Đặt bàn chưa được duyệt hủy.'
+                );
+            }
+
+            if ($reservation->refund_status !== 'pending') {
+                throw new \DomainException(
+                    'Khoản tiền cọc này không ở trạng thái chờ hoàn.'
+                );
+            }
+
+            $reservation->refund_status = 'refunded';
+            $reservation->refunded_at = now();
+            $reservation->refunded_by = auth()->id();
+            $reservation->save();
+        });
+    } catch (\DomainException $e) {
+        return back()->with('error', $e->getMessage());
+    }
+
+    return back()->with(
+        'success',
+        'Đã cập nhật trạng thái hoàn tiền cọc.'
+    );
+}
     /**
      * Cập nhật trạng thái đặt bàn (Admin & Staff) — CHỈ theo máy trạng thái Reservation::TRANSITIONS.
      * Thanh toán đi qua pay() riêng.

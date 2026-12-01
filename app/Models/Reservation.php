@@ -115,11 +115,15 @@ public static function calcDeposit(int $total): int
     'promotion_id',
     'promotion_code',
     'discount_amount',
+    'refund_status',
+    'refunded_at',
+    'refunded_by',
 ];  
     protected $casts = [
         'cleanup_started_at' => 'datetime',
         'paid_at' => 'datetime',
         'deposit_paid_at' => 'datetime',
+        'refunded_at' => 'datetime',
         'reservation_date' => 'date',
         'cart_data' => 'array',
          'chef_statuses'  => 'array',

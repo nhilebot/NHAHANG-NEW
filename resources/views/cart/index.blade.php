@@ -682,6 +682,7 @@ const depositAmount = total > 0 ? Math.round(total * 20 / 100) : TABLE_ONLY_DEPO
                 Swal.fire({
                     icon: 'success',
                     title: 'Đã ghi nhận đặt bàn!',
+                    timer: 1500,
                     text: @json(session('success')),
                     confirmButtonText: 'Tiếp tục',
                     confirmButtonColor: '#1A2228'

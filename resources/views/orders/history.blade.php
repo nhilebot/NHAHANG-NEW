@@ -141,12 +141,48 @@
                             <i class="fa-solid fa-clock"></i>
                             Yêu cầu hủy đang chờ nhân viên xử lý.
                         </div>
-                    @elseif($reservation->cancellation_status === 'approved')
-                        <div class="cancellation-message cancellation-approved">
-                            <i class="fa-solid fa-circle-check"></i>
-                            Yêu cầu hủy đã được duyệt.
-                        </div>
-                    @elseif($reservation->cancellation_status === 'rejected')
+                 
+@elseif($reservation->cancellation_status === 'approved')
+    <div class="cancellation-message cancellation-approved">
+        <i class="fa-solid fa-circle-check"></i>
+        Yêu cầu hủy đã được duyệt.
+    </div>
+
+    {{-- TRẠNG THÁI HOÀN TIỀN CỌC --}}
+    @if($reservation->refund_status === 'pending')
+        <div class="cancellation-message cancellation-pending">
+            <i class="fa-solid fa-clock"></i>
+            Tiền cọc đang chờ nhân viên hoàn trả.
+
+            <div>
+                Số tiền chờ hoàn:
+                <strong>
+                    {{ number_format($reservation->deposit_amount ?? 0, 0, ',', '.') }}đ
+                </strong>
+            </div>
+        </div>
+
+    @elseif($reservation->refund_status === 'refunded')
+        <div class="cancellation-message cancellation-approved">
+            <i class="fa-solid fa-circle-check"></i>
+            Tiền cọc đã được hoàn trả.
+
+            <div>
+                Số tiền đã hoàn:
+                <strong>
+                    {{ number_format($reservation->deposit_amount ?? 0, 0, ',', '.') }}đ
+                </strong>
+            </div>
+
+            <div>
+                Thời gian hoàn:
+                <strong>
+                    {{ $reservation->refunded_at?->format('H:i - d/m/Y') ?? 'Chưa cập nhật' }}
+                </strong>
+            </div>
+        </div>
+    @endif
+
                         <div class="cancellation-message cancellation-rejected">
                             <i class="fa-solid fa-circle-xmark"></i>
                             Yêu cầu hủy đã bị từ chối.
