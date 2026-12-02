@@ -5,7 +5,7 @@
 @section('head')
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
 
-<link rel="stylesheet" href="{{ asset('css/pages/orders-history.css') }}?v=1">
+<link rel="stylesheet" href="{{ asset('css/pages/orders-history.css') }}?v=2">
 @endsection
 
 @section('content')
@@ -58,7 +58,7 @@
                     in_array($reservation->status, ['pending', 'confirmed'], true)
                     && $reservation->payment_status === 'deposit_paid'
                     && !empty($reservation->deposit_paid_at)
-                    && now()->lt($reservationDateTime->copy()->subHours(2))
+                    && now()->lt($reservationDateTime->copy()->subMinutes(5))
                     && !in_array($reservation->cancellation_status, ['pending', 'approved'], true);
 
                 $reservationStatusText = match ($reservation->status) {
@@ -215,11 +215,34 @@
                             </button>
 
                             <p class="cancel-note">
-                                Chỉ được gửi yêu cầu khi đã xác nhận cọc và còn ít nhất 2 tiếng trước giờ đặt bàn.
+                                Chỉ được gửi yêu cầu khi đã xác nhận cọc và còn hơn 5 phút trước giờ đặt bàn.
                                 Tiền cọc không tự động hoàn lại.
                             </p>
                         </form>
                     @endif
+                    
+                                     {{-- BIÊN LAI CHUYỂN KHOẢN CỌC (chỉ xem; ảnh được tải lên ở bước đặt cọc) --}}
+                    @if($reservation->receipts->isNotEmpty())
+                        <div class="receipt-box">
+                            <div class="receipt-title">
+                                <i class="fa-solid fa-file-invoice-dollar"></i>
+                                Biên lai chuyển khoản cọc
+                            </div>
+                            <div class="receipt-list">
+                                @foreach($reservation->receipts as $receipt)
+                                    <a href="{{ route('deposit-receipts.show', $receipt->id) }}"
+                                       target="_blank" rel="noopener"
+                                       class="receipt-thumb" title="Bấm để xem ảnh gốc">
+                                        <img src="{{ route('deposit-receipts.show', $receipt->id) }}"
+                                             alt="Biên lai {{ $loop->iteration }}">
+                                        <span>{{ $receipt->created_at->format('H:i d/m/Y') }}</span>
+                                    </a>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endif
+
+                 
                 </div>
 
                 <div class="order-footer">

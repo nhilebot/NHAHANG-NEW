@@ -278,7 +278,7 @@ $depositAmount = \App\Models\Reservation::calcDeposit((int) $total);
 {{-- ===== KHỐI NÚT / FORM CỌC ===== --}}
 @if($canCheckout)
     {{-- Đã có đặt bàn, đang chờ cọc: hiện form + QR (giỏ trống thì QR là 100.000đ) --}}
-    <form id="checkoutForm" action="{{ route('cart.checkout') }}" method="POST">
+    <form id="checkoutForm" action="{{ route('cart.checkout') }}" method="POST" enctype="multipart/form-data">
         @csrf
         <input type="hidden" name="reservation_id" value="{{ $latestReservation->id }}">
         <input type="hidden" name="total_price" value="{{ $total }}">
@@ -315,6 +315,21 @@ $depositAmount = \App\Models\Reservation::calcDeposit((int) $total);
         </div>
 
         <div class="text-center mt-5">
+                    {{-- ẢNH BIÊN LAI CHUYỂN KHOẢN (bắt buộc để hoàn tất đặt cọc) --}}
+        <div class="receipt-upload-box">
+            <h5>
+                <i class="fas fa-file-invoice-dollar mr-2" style="color: var(--ct-gold-text, #8a6a28);"></i>
+                Tải ảnh biên lai chuyển khoản <span class="text-danger">*</span>
+            </h5>
+            <p class="small" style="color:#718096;">
+                Sau khi chuyển khoản xong, hãy chụp màn hình giao dịch và tải lên đây.
+                Cần có ảnh biên lai mới hoàn tất được đặt cọc.
+            </p>
+            <input type="file" name="receipt" id="receipt-input"
+                   accept="image/jpeg,image/png,image/webp" required>
+            <img id="receipt-preview" alt="Xem trước biên lai" style="display:none;">
+            <div class="small" style="color:#718096;">Ảnh JPG, PNG hoặc WEBP, tối đa 5MB.</div>
+        </div>
             <button type="button" class="btn-checkout" data-toggle="modal" data-target="#billModal">
                 Xác nhận đặt cọc <span id="checkout-deposit-text">{{ number_format($depositAmount, 0, ',', '.') }}</span>đ
             </button>
@@ -629,9 +644,46 @@ const depositAmount = total > 0 ? Math.round(total * 20 / 100) : TABLE_ONLY_DEPO
     }
 }
 
-    function submitOrder() {
+       function submitOrder() {
+        const receipt = document.getElementById('receipt-input');
+        if (receipt && !receipt.files.length) {
+            alert('Vui lòng tải ảnh biên lai chuyển khoản trước khi xác nhận đặt cọc.');
+            return;
+        }
         document.getElementById('checkoutForm').submit();
     }
+
+    // Xem trước ảnh biên lai + chặn mở hóa đơn khi chưa chọn ảnh
+    document.addEventListener('DOMContentLoaded', function () {
+        const input = document.getElementById('receipt-input');
+        const preview = document.getElementById('receipt-preview');
+        const openBtn = document.querySelector('[data-target="#billModal"]');
+        if (!input) return;
+
+        input.addEventListener('change', function () {
+            const file = this.files[0];
+            if (!file) { preview.style.display = 'none'; return; }
+            if (file.size > 5 * 1024 * 1024) {
+                alert('Ảnh biên lai tối đa 5MB.');
+                this.value = '';
+                preview.style.display = 'none';
+                return;
+            }
+            preview.src = URL.createObjectURL(file);
+            preview.style.display = 'block';
+        });
+
+        if (openBtn) {
+            openBtn.addEventListener('click', function (e) {
+                if (!input.files.length) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    alert('Vui lòng tải ảnh biên lai chuyển khoản trước khi xác nhận đặt cọc.');
+                    input.focus();
+                }
+            }, true);
+        }
+    });
 
     document.addEventListener('DOMContentLoaded', function () {
         const qrArea = document.getElementById('qr-inline-area');

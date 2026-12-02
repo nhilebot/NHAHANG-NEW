@@ -375,3 +375,134 @@
         min-width: 1050px;
     }
 }
+/* ===== Biên lai chuyển khoản cọc (staff/admin đối chiếu) ===== */
+.receipt-check {
+    margin-top: 10px;
+}
+
+.receipt-check-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: #64748b;
+    margin-bottom: 6px;
+}
+
+.receipt-check-title i {
+    color: #b8932f;
+    margin-right: 4px;
+}
+
+.receipt-check-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.receipt-check-thumb {
+    width: 52px;
+    height: 52px;
+    padding: 0;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    background: #fff;
+    overflow: hidden;
+    cursor: pointer;
+    transition: all .2s;
+}
+
+.receipt-check-thumb:hover {
+    border-color: #D4AF37;
+    box-shadow: 0 0 0 3px rgba(212, 175, 55, .15);
+}
+
+.receipt-check-thumb img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.receipt-viewer {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(17, 16, 16, .78);
+}
+
+.receipt-viewer-box {
+    position: relative;
+    display: flex;
+    gap: 20px;
+    width: 100%;
+    max-width: 960px;
+    max-height: 90vh;
+    padding: 20px;
+    overflow: auto;
+    border-radius: 14px;
+    background: #fff;
+}
+
+.receipt-viewer-img {
+    flex: 1 1 55%;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    background: #f8fafc;
+}
+
+.receipt-viewer-img img {
+    max-width: 100%;
+    max-height: 76vh;
+    object-fit: contain;
+}
+
+.receipt-viewer-info {
+    flex: 1 1 40%;
+    min-width: 220px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding-top: 18px;
+    font-size: 13px;
+}
+
+.receipt-viewer-info span {
+    display: block;
+    font-size: 12px;
+    color: #718096;
+}
+
+.receipt-viewer-info strong {
+    font-size: 14px;
+    color: #1a2228;
+    word-break: break-word;
+}
+
+.receipt-viewer-info a {
+    font-weight: 600;
+    color: #8a6a28;
+}
+
+.receipt-viewer-close {
+    position: absolute;
+    top: 6px;
+    right: 12px;
+    border: none;
+    background: none;
+    font-size: 28px;
+    line-height: 1;
+    color: #64748b;
+    cursor: pointer;
+}
+
+@media (max-width: 700px) {
+    .receipt-viewer-box {
+        flex-direction: column;
+    }
+}

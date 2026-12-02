@@ -85,7 +85,7 @@ public function history()
         'user_id',
         \Illuminate\Support\Facades\Auth::id()
     )
-        ->with(['table', 'reservationItems.menu'])
+        ->with(['table', 'reservationItems.menu', 'receipts'])
         ->latest()
         ->get();
     $latestPendingReservation = Reservation::where(

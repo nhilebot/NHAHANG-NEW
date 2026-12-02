@@ -143,6 +143,17 @@ public function order()
 {
     return $this->hasOne(Order::class, 'reservation_id', 'id')->latestOfMany();
 }
+/** Các ảnh biên lai chuyển khoản cọc khách đã tải lên (mới nhất trước). */
+public function receipts()
+{
+    return $this->hasMany(\App\Models\ReservationReceipt::class)->latest('id');
+}
+
+/** Biên lai mới nhất — dùng để hiển thị ở danh sách đặt bàn. */
+public function latestReceipt()
+{
+    return $this->hasOne(\App\Models\ReservationReceipt::class)->latestOfMany();
+}
 /** Mã khuyến mãi đang gắn với đơn (chưa chắc đã được trừ tiền — xem discount_amount). */
 public function promotion()
 {

@@ -310,10 +310,22 @@ public function getCart()
         $data = $request->validate([
             'reservation_id' => ['nullable', 'integer'],
             'payment_method' => ['nullable', 'in:BANK'],
+            'receipt'        => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+        ], [
+            'receipt.required' => 'Vui lòng tải ảnh biên lai chuyển khoản để hoàn tất đặt cọc.',
+            'receipt.file'     => 'Tệp biên lai không hợp lệ.',
+            'receipt.image'    => 'Biên lai phải là file ảnh.',
+            'receipt.mimes'    => 'Biên lai chỉ chấp nhận ảnh JPG, PNG hoặc WEBP.',
+            'receipt.max'      => 'Ảnh biên lai tối đa 5MB.',
+            'receipt.uploaded' => 'Tải ảnh lên thất bại (có thể ảnh quá lớn). Vui lòng thử ảnh nhỏ hơn.',
         ]);
 
+        // Lưu file vào kho riêng TRƯỚC; nếu giao dịch DB lỗi thì xóa file ở khối catch bên dưới
+        $receiptFile = $request->file('receipt');
+        $receiptPath = $receiptFile->store('receipts/deposit/' . $userId, 'local');
+
         try {
-            $reservation = DB::transaction(function () use ($data, $userId, $request) {
+            $reservation = DB::transaction(function () use ($data, $userId, $request, $receiptFile, $receiptPath) {
                 \App\Models\User::whereKey($userId)->lockForUpdate()->firstOrFail();
 
                 $reservationQuery = Reservation::where('user_id', $userId)->lockForUpdate();
@@ -415,6 +427,17 @@ public function getCart()
                 $reservation->save();
                 $table->update(['status' => 'reserved']);
 
+                // Lưu liên kết ảnh biên lai với đơn đặt bàn (cùng giao dịch với việc gửi cọc)
+                \App\Models\ReservationReceipt::create([
+                    'reservation_id' => $reservation->id,
+                    'uploaded_by'    => $userId,
+                    'disk'           => 'local',
+                    'path'           => $receiptPath,
+                    'original_name'  => \Illuminate\Support\Str::limit($receiptFile->getClientOriginalName(), 200, ''),
+                    'mime_type'      => $receiptFile->getMimeType() ?: 'image/jpeg',
+                    'size'           => $receiptFile->getSize(),
+                ]);
+
                 if ($order) {
                     $items->syncCaches($reservation);
                 }
@@ -424,7 +447,11 @@ public function getCart()
                 return $reservation;
             });
         } catch (\DomainException $e) {
+            \Illuminate\Support\Facades\Storage::disk('local')->delete($receiptPath);
             return redirect()->back()->with('error', $e->getMessage());
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Storage::disk('local')->delete($receiptPath);
+            throw $e;
         }
 
         session()->forget('cart');

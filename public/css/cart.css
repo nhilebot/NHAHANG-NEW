@@ -359,3 +359,34 @@
     #billModal .modal-dialog { width: calc(100% - 24px); margin: 12px auto; }
     #billModal .modal-body { max-height: 82vh; padding: 0; }
 }
+/* ===== Tải ảnh biên lai chuyển khoản ===== */
+.receipt-upload-box {
+    margin-top: 20px;
+    padding: 22px 26px;
+    border: 1px dashed var(--ft-gold, #c9a45c);
+    border-radius: 12px;
+    background: #FFFDF8;
+}
+.receipt-upload-box h5 {
+    font-family: 'Playfair Display', serif;
+    color: var(--ft-bg, #111010);
+    font-weight: 700;
+    font-size: 18px;
+    margin: 0 0 8px;
+}
+.receipt-upload-box input[type="file"] {
+    display: block;
+    width: 100%;
+    margin: 8px 0 12px;
+    font-size: 13px;
+}
+#receipt-preview {
+    display: block;
+    max-width: 220px;
+    max-height: 260px;
+    margin: 0 0 10px;
+    border: 1px solid #E2E8F0;
+    border-radius: 8px;
+    object-fit: contain;
+    background: #fff;
+}

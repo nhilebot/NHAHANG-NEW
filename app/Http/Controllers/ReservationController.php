@@ -333,7 +333,7 @@ public function store(Request $request)
         app(\App\Services\PendingReservationExpiry::class)->expire();
         app(\App\Services\PendingReservationExpiry::class)->expire();
         $user         = auth()->user();
-        $reservations = Reservation::with(['user', 'table'])->latest()->get();
+        $reservations = Reservation::with(['user', 'table', 'receipts'])->latest()->get();
 
         // Staff, hoặc Admin vào route /staff/*  -> giao diện phục vụ
         if ($user->isStaff() || ($user->isAdmin() && request()->is('staff/*'))) {
@@ -377,11 +377,11 @@ public function requestCancellation(Request $request, $id)
                 $reservation->reservation_time
             );
 
-            if (now()->greaterThanOrEqualTo($reservationDateTime->copy()->subHours(2))) {
-                throw new \DomainException(
-                    'Bạn chỉ được yêu cầu hủy khi còn ít nhất 2 tiếng trước giờ đặt bàn.'
-                );
-            }
+            if (now()->greaterThanOrEqualTo($reservationDateTime->copy()->subMinutes(5))) {
+    throw new \DomainException(
+        'Bạn chỉ được yêu cầu hủy khi còn hơn 5 phút trước giờ đặt bàn.'
+    );
+}
 
             if ($reservation->cancellation_status === 'pending') {
                 throw new \DomainException(
@@ -449,11 +449,11 @@ public function reviewCancellation(Request $request, $id)
                 $reservation->reservation_time
             );
 
-            if (now()->greaterThanOrEqualTo($reservationDateTime->copy()->subHours(2))) {
-                throw new \DomainException(
-                    'Đã không còn đủ 2 tiếng trước giờ đặt bàn. Không thể duyệt hủy.'
-                );
-            }
+//             if (now()->greaterThanOrEqualTo($reservationDateTime->copy()->subMinutes(5))) {
+//     throw new \DomainException(
+//         'Đã không còn đủ 5 phút trước giờ đặt bàn. Không thể duyệt hủy.'
+//     );
+// }
 
            // Hủy toàn bộ món còn hiệu lực và xử lý nguyên liệu tương ứng.
 $itemService = app(\App\Services\ReservationItemService::class);

@@ -95,6 +95,10 @@ Route::post('/reservations/{id}/request-cancellation', [
     ReservationController::class,
     'requestCancellation',
 ])->name('reservations.requestCancellation');
+
+    // Biên lai chuyển khoản cọc: khách tải lên; chủ đơn / staff / admin được xem (phân quyền trong controller)
+    Route::get('/deposit-receipts/{receipt}', [\App\Http\Controllers\ReservationReceiptController::class, 'show'])
+        ->name('deposit-receipts.show');
     Route::put('/comment/{id}', [CommentController::class, 'update'])
     ->name('comment.update');
     Route::post('/menu/{menuId}/comment', [CommentController::class, 'store'])->name('comment.store');

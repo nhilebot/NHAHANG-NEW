@@ -3,7 +3,7 @@
 
 @section('admin_content')
 @push('styles')
-<link rel="stylesheet" href="{{ asset('css/admin/reservations-index.css') }}?v=1">
+<link rel="stylesheet" href="{{ asset('css/admin/reservations-index.css') }}?v=2">
 @endpush
 
 @php
@@ -182,6 +182,8 @@
                                         Khách đã gửi thông tin cọc
                                     </div>
                                 @endif
+                                                                @include('partials.deposit-receipt', ['res' => $res])
+
                             </td>
 
                             {{-- THAO TÁC NGHIỆP VỤ --}}

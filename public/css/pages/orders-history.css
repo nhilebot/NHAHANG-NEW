@@ -709,3 +709,72 @@ body {
         text-align: center;
     }
 }
+/* ===== Biên lai chuyển khoản cọc ===== */
+.receipt-box {
+    margin-top: 16px;
+    padding: 14px 16px;
+    border: 1px dashed #D4AF37;
+    border-radius: 10px;
+    background: #FFFDF8;
+}
+
+.receipt-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #1A2228;
+    margin-bottom: 10px;
+}
+
+.receipt-title i {
+    color: #8a6a28;
+    margin-right: 6px;
+}
+
+.receipt-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.receipt-thumb {
+    display: block;
+    width: 96px;
+    text-align: center;
+    text-decoration: none;
+}
+
+.receipt-thumb img {
+    width: 96px;
+    height: 96px;
+    object-fit: cover;
+    border-radius: 8px;
+    border: 1px solid #E2E8F0;
+    background: #fff;
+}
+
+.receipt-thumb span {
+    display: block;
+    margin-top: 4px;
+    font-size: 11px;
+    color: #718096;
+}
+
+.receipt-empty {
+    margin: 0 0 10px;
+    font-size: 13px;
+    color: #718096;
+}
+
+.receipt-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.receipt-form input[type="file"] {
+    flex: 1;
+    min-width: 180px;
+    font-size: 12px;
+}
