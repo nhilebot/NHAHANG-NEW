@@ -9,7 +9,7 @@ class StaffDashboardController extends Controller
 {
     public function index()
     {
-        app(\App\Services\PendingReservationExpiry::class)->expire();
+        app(\App\Services\ReservationCancellationService::class)->scanNoShows();
         Table::releaseExpiredCleaning();
 
         // ---- Bàn ----
@@ -34,8 +34,8 @@ class StaffDashboardController extends Controller
                 'title'  => 'Chờ xác nhận cọc',
                 'icon'   => '🪙',
                 'color'  => '#f59e0b',
-                'items'  => Reservation::with($with)->where('status', 'pending_deposit')
-                                ->where('payment_status', 'deposit_submitted')->latest()->get(),
+                // Đơn gửi biên lai sớm nhất đứng đầu (ưu tiên xử lý đơn chờ lâu nhất)
+                'items'  => Reservation::with($with)->awaitingDepositConfirmation()->get(),
                 'action' => ['type' => 'status', 'value' => 'pending', 'label' => 'Xác nhận cọc',
                              'confirm' => 'Xác nhận đã nhận tiền cọc?'],
             ],

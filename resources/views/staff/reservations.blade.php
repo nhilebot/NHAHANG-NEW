@@ -3,7 +3,7 @@
 
 @section('admin_content')
 @push('styles')
-<link rel="stylesheet" href="{{ asset('css/admin/reservations-index.css') }}?v=2">
+<link rel="stylesheet" href="{{ asset('css/admin/reservations-index.css') }}?v=4">
 @endpush
 
 @php
@@ -49,19 +49,58 @@
         </div>
     @endif
 
+    
     <div class="reservation-card">
 
         <div class="reservation-card-header">
-            <h5>
-                <i class="fas fa-clipboard-list text-primary"></i>
-                Danh sách đặt bàn & phục vụ
-            </h5>
+    <h5>
+        <i class="fas fa-clipboard-list text-primary"></i>
+        Danh sách đặt bàn & phục vụ
+    </h5>
 
-            <span class="reservation-muted">
-                Tổng số: {{ $reservations->count() }} đơn
-            </span>
-        </div>
+    <span class="reservation-muted">
+        Tổng số: {{ $reservations->count() }} đơn
+    </span>
+</div>
+{{-- BỘ LỌC MỨC ĐỘ ƯU TIÊN --}}
+<div class="reservation-priority-filter">
 
+    <button type="button"
+            class="priority-filter active"
+            data-filter="all">
+        Tất cả
+        <span class="priority-count" id="count-all">0</span>
+    </button>
+
+    <button type="button"
+            class="priority-filter"
+            data-filter="0">
+        Bình thường
+        <span class="priority-count" id="count-0">0</span>
+    </button>
+
+    <button type="button"
+            class="priority-filter"
+            data-filter="1">
+        Cần lưu ý
+        <span class="priority-count" id="count-1">0</span>
+    </button>
+
+    <button type="button"
+            class="priority-filter"
+            data-filter="2">
+        Cần xử lý
+        <span class="priority-count" id="count-2">0</span>
+    </button>
+
+    <button type="button"
+            class="priority-filter"
+            data-filter="3">
+        Ưu tiên xử lý
+        <span class="priority-count" id="count-3">0</span>
+    </button>
+
+</div>
         <div class="table-responsive">
             <table class="reservation-table">
                 <thead>
@@ -78,18 +117,45 @@
                     @forelse($reservations as $res)
 
                         @php
-                            $status = $res->status;
+    $status = $res->status;
 
-                            $isPaid = in_array(
-                                $status,
-                                \App\Models\Reservation::PAID_STATUSES,
-                                true
-                            );
+    $isPaid = in_array(
+        $status,
+        \App\Models\Reservation::PAID_STATUSES,
+        true
+    );
 
-                            $statusClass = $statusClasses[$status] ?? 'st-neutral';
-                        @endphp
+    $statusClass = $statusClasses[$status] ?? 'st-neutral';
 
-                        <tr>
+    // Chỉ tính thời gian chờ đối với đơn đã gửi biên lai cọc.
+    $receiptUploadedAt = null;
+    $priority = 0;
+
+    if ($res->isAwaitingDepositConfirmation()) {
+        $receipt = $res->receipts->sortBy('created_at')->first();
+
+        if ($receipt && $receipt->created_at) {
+            $receiptUploadedAt = $receipt->created_at->timestamp;
+
+            $waitingMinutes = max(
+                0,
+                (now()->timestamp - $receiptUploadedAt) / 60
+            );
+
+            if ($waitingMinutes >= 15) {
+                $priority = 3;
+            } elseif ($waitingMinutes >= 10) {
+                $priority = 2;
+            } elseif ($waitingMinutes >= 5) {
+                $priority = 1;
+            }
+        }
+    }
+@endphp
+
+                        <tr class="reservation-row"
+    data-priority="{{ $priority }}"
+    data-uploaded-at="{{ $receiptUploadedAt ?? '' }}">
                             {{-- THÔNG TIN KHÁCH HÀNG --}}
                             <td>
                                 <div class="customer-name">
@@ -175,6 +241,8 @@
                                         Đã thanh toán
                                     </div>
                                 @endif
+                                {{-- Cảnh báo đơn PENDING chờ duyệt cọc quá hạn (không tự hủy) --}}
+                                @include('partials.pending-overdue-badge', ['res' => $res])
 
                                 @if(($res->payment_status ?? null) === 'deposit_submitted')
                                     <div class="reservation-muted">
@@ -200,7 +268,7 @@
                                             @if($res->payment_status === 'deposit_submitted')
                                                 <button type="submit"
                                                         name="status"
-                                                        value="pending"
+                                                        value="confirmed"
                                                         class="btn btn-warning text-dark"
                                                         onclick="return confirm('Xác nhận đã nhận cọc {{ number_format($res->deposit_amount ?? 0, 0, ',', '.') }}đ qua {{ $res->payment_method == 'BANK' ? 'chuyển khoản' : 'tại quầy' }}?')">
                                                     <i class="fas fa-coins"></i>
@@ -257,24 +325,10 @@
                                             </button>
                                         @endif
 
-                                        {{-- 8. NÚT PHỤ: HỦY ĐẶT BÀN BỞI NHÂN VIÊN --}}
-                                        @if(in_array($status, [
-                                            'pending_deposit',
-                                            'pending',
-                                            'confirmed'
-                                        ], true))
-                                            <button type="submit"
-                                                    name="status"
-                                                    value="cancelled"
-                                                    class="btn btn-cancel-soft"
-                                                    onclick="return confirm('Hủy đơn này?')">
-                                                <i class="fas fa-times-circle"></i>
-                                                Hủy đặt bàn
-                                            </button>
-                                        @endif
-
                                     </div>
                                 </form>
+
+                                @include('partials.reservation-cancel-controls', ['res' => $res, 'role' => $role])
 
                                 {{-- YÊU CẦU HỦY DO KHÁCH GỬI --}}
                                 @if(($res->cancellation_status ?? null) === 'pending')
@@ -397,4 +451,157 @@
 
     </div>
 </div>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+
+    const tbody = document.querySelector('.reservation-table tbody');
+    const filterButtons = document.querySelectorAll('.priority-filter');
+
+    if (!tbody) return;
+
+    let currentFilter = 'all';
+
+    function getPriority(waitingMinutes) {
+        if (waitingMinutes >= 15) return 3;
+        if (waitingMinutes >= 10) return 2;
+        if (waitingMinutes >= 5) return 1;
+        return 0;
+    }
+
+    function formatWaitingTime(seconds) {
+        const minutes = Math.floor(seconds / 60);
+        const remainingSeconds = seconds % 60;
+
+        if (minutes < 60) {
+            return `${minutes} phút ${remainingSeconds} giây`;
+        }
+
+        const hours = Math.floor(minutes / 60);
+        const remainingMinutes = minutes % 60;
+
+        return `${hours} giờ ${remainingMinutes} phút`;
+    }
+
+    function updateReservations() {
+
+        const rows = Array.from(
+            tbody.querySelectorAll('.reservation-row')
+        );
+
+        const counts = {
+            all: rows.length,
+            0: 0,
+            1: 0,
+            2: 0,
+            3: 0
+        };
+
+        const now = Math.floor(Date.now() / 1000);
+
+        rows.forEach(row => {
+
+            const uploadedAt = Number(row.dataset.uploadedAt);
+            let priority = 0;
+            let waitingSeconds = 0;
+
+            if (uploadedAt > 0) {
+                waitingSeconds = Math.max(0, now - uploadedAt);
+                priority = getPriority(waitingSeconds / 60);
+            }
+
+            row.dataset.priority = priority;
+            counts[priority]++;
+
+            // Hiển thị thời gian chờ ngay trong cột trạng thái.
+            if (uploadedAt > 0) {
+
+                const statusCell = row.children[3];
+
+                if (statusCell) {
+
+                    let timer = statusCell.querySelector('.deposit-waiting-time');
+
+                    if (!timer) {
+                        timer = document.createElement('div');
+                        timer.className = 'deposit-waiting-time reservation-muted';
+                        statusCell.appendChild(timer);
+                    }
+
+                    const labels = [
+                        'Bình thường',
+                        'Cần lưu ý',
+                        'Cần xử lý',
+                        'Ưu tiên xử lý'
+                    ];
+
+                    timer.textContent =
+                        labels[priority] + ' · Đã chờ ' +
+                        formatWaitingTime(waitingSeconds);
+                }
+            }
+
+            row.hidden = (
+                currentFilter !== 'all' &&
+                String(priority) !== currentFilter
+            );
+        });
+
+        // Cập nhật số lượng trên từng nút lọc.
+        Object.keys(counts).forEach(key => {
+            const counter = document.getElementById('count-' + key);
+
+            if (counter) {
+                counter.textContent = counts[key];
+            }
+        });
+
+        // Sắp xếp ưu tiên cao trước, cùng mức thì đơn chờ lâu hơn trước.
+        rows.sort((a, b) => {
+
+            const priorityA = Number(a.dataset.priority);
+            const priorityB = Number(b.dataset.priority);
+
+            if (priorityA !== priorityB) {
+                return priorityB - priorityA;
+            }
+
+            const timeA = Number(a.dataset.uploadedAt) || 0;
+            const timeB = Number(b.dataset.uploadedAt) || 0;
+
+            if (timeA && timeB) {
+                return timeA - timeB;
+            }
+
+            if (timeA) return -1;
+            if (timeB) return 1;
+
+            return 0;
+        });
+
+        rows.forEach(row => tbody.appendChild(row));
+    }
+
+    // Chọn nhóm ưu tiên.
+    filterButtons.forEach(button => {
+
+        button.addEventListener('click', function () {
+
+            currentFilter = this.dataset.filter;
+
+            filterButtons.forEach(item => {
+                item.classList.remove('active');
+            });
+
+            this.classList.add('active');
+
+            updateReservations();
+        });
+    });
+
+    // Cập nhật ngay khi mở trang và sau mỗi giây.
+    updateReservations();
+    setInterval(updateReservations, 1000);
+
+});
+</script>
 @endsection

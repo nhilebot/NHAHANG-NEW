@@ -22,7 +22,6 @@ class CartController extends Controller
     public function index(Request $request)
     {
         $userId = auth()->id();
-        app(\App\Services\PendingReservationExpiry::class)->expire();
         
         // ✅ DEBUG
         \Log::info('=== CART INDEX DEBUG ===', [
@@ -423,7 +422,15 @@ public function getCart()
                     throw new \DomainException('Đơn hàng liên kết đã được xử lý. Vui lòng liên hệ nhân viên.');
                 }
 
+                // Ghi nhận khách đã gửi biên lai -> chờ nhân viên xác nhận.
+                // Xóa kết quả đối chiếu cũ (nếu có) để đơn bắt đầu ở trạng thái "chờ xác nhận".
+                $submittedAt = now();
                 $reservation->payment_status = 'deposit_submitted';
+                $reservation->deposit_submitted_at = $submittedAt;
+                $reservation->deposit_check_status = null;
+                $reservation->deposit_check_note = null;
+                $reservation->deposit_checked_at = null;
+                $reservation->deposit_checked_by = null;
                 $reservation->save();
                 $table->update(['status' => 'reserved']);
 
@@ -448,6 +455,7 @@ public function getCart()
             });
         } catch (\DomainException $e) {
             \Illuminate\Support\Facades\Storage::disk('local')->delete($receiptPath);
+
             return redirect()->back()->with('error', $e->getMessage());
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Storage::disk('local')->delete($receiptPath);
@@ -456,11 +464,10 @@ public function getCart()
 
         session()->forget('cart');
 
-        $successMessage = $reservation->total_price > 0
-            ? 'Đã ghi nhận thông tin chuyển khoản cọc. Nhân viên sẽ xác nhận sau khi đối soát.'
-            : 'Đã ghi nhận đặt cọc giữ bàn. Nhân viên sẽ xác nhận sau khi nhận được tiền.';
-
-        return redirect()->route('orders.history')->with('success', $successMessage);
+        return redirect()->route('orders.history')->with(
+            'success',
+            'Đã gửi biên lai. Đơn đặt bàn đang chờ nhân viên xác nhận thanh toán.'
+        );
     }
 public function removeItem($id)
 {

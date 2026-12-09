@@ -49,21 +49,19 @@
         {{-- LỊCH SỬ ĐẶT BÀN --}}
         @forelse($reservations as $reservation)
             @php
-                $reservationDateTime = \Carbon\Carbon::parse(
-                    $reservation->reservation_date->format('Y-m-d') . ' ' .
-                    $reservation->reservation_time
-                );
+                $reservationDateTime = $reservation->bookingAt();
 
-                $canRequestCancellation =
-                    in_array($reservation->status, ['pending', 'confirmed'], true)
-                    && $reservation->payment_status === 'deposit_paid'
-                    && !empty($reservation->deposit_paid_at)
-                    && now()->lt($reservationDateTime->copy()->subMinutes(5))
-                    && !in_array($reservation->cancellation_status, ['pending', 'approved'], true);
+                // Khách tự hủy trực tiếp: đơn chưa cọc, hoặc đã được xác nhận cọc (chưa check-in).
+                // Hoàn/mất cọc do server quyết định (config/booking.php).
+                $canCancel = $reservation->canCustomerCancel();
+                $depositHeld = $reservation->hasDepositHeld();
+                $bookingAtTs = $reservationDateTime?->getTimestamp() ?? 0;
 
                 $reservationStatusText = match ($reservation->status) {
                     'pending_deposit' => $reservation->payment_status === 'deposit_submitted'
-                        ? 'Chờ nhân viên xác nhận cọc'
+                        ? ($reservation->deposit_check_status === 'not_found'
+                            ? 'Nhân viên đang đối chiếu giao dịch'
+                            : 'Đã gửi biên lai - chờ nhân viên xác nhận')
                         : 'Chờ khách thanh toán cọc',
                     'pending' => 'Chờ xác nhận đặt bàn',
                     'confirmed' => 'Đã xác nhận',
@@ -72,9 +70,11 @@
                     'ready' => 'Món ăn đã sẵn sàng',
                     'served' => 'Đã phục vụ',
                     'completed' => 'Hoàn tất',
-                    'cancelled' => $reservation->cancellation_status === 'expired'
-                        ? 'Đã hủy do hết hạn cọc'
-                        : 'Đã hủy',
+                    'cancelled' => match (true) {
+                        $reservation->cancellation_status === 'expired' => 'Đã hủy do hết hạn cọc',
+                        $reservation->cancel_type === 'no_show'         => 'Đã hủy - khách không đến',
+                        default                                         => 'Đã hủy',
+                    },
                     default => $reservation->status,
                 };
 
@@ -124,16 +124,22 @@
 
                         <div class="info-item">
                             <strong><i class="fa-solid fa-credit-card"></i> Thanh toán cọc</strong>
-                            @if($reservation->payment_status === 'deposit_paid')
-                                Đã xác nhận cọc
-                            @elseif($reservation->payment_status === 'deposit_submitted')
-                                Đã gửi thông tin cọc, chờ xác nhận
-                            @elseif($reservation->payment_status === 'unpaid')
-                                Chưa thanh toán cọc
-                            @else
-                                {{ $reservation->payment_status ?? 'Chưa cập nhật' }}
-                            @endif
+                            {{ $reservation->depositStateLabel() }}
                         </div>
+
+                        @if(in_array($reservation->payment_status, ['deposit_submitted', 'deposit_paid'], true) && $reservation->depositSubmittedTime())
+                            <div class="info-item">
+                                <strong><i class="fa-solid fa-paper-plane"></i> Gửi biên lai lúc</strong>
+                                {{ $reservation->depositSubmittedTime()->format('H:i d/m/Y') }}
+                            </div>
+                        @endif
+
+                        @if($reservation->payment_status === 'deposit_paid' && $reservation->deposit_paid_at)
+                            <div class="info-item">
+                                <strong><i class="fa-solid fa-circle-check"></i> Nhân viên xác nhận lúc</strong>
+                                {{ $reservation->deposit_paid_at->format('H:i d/m/Y') }}
+                            </div>
+                        @endif
                     </div>
 
                     @if($reservation->cancellation_status === 'pending')
@@ -189,11 +195,51 @@
                         </div>
                     @endif
 
-                    @if($canRequestCancellation)
-                        <form class="cancel-form"
-                              action="{{ route('reservations.requestCancellation', $reservation->id) }}"
-                              method="POST">
+                    {{-- KẾT QUẢ HỦY: HOÀN / MẤT CỌC --}}
+                    @if($reservation->status === 'cancelled' && $reservation->cancel_type)
+                        @if($reservation->refund_status === 'refunded')
+                            <div class="cancellation-message cancellation-approved">
+                                <i class="fa-solid fa-circle-check"></i>
+                                Đã hủy đặt bàn. Tiền cọc <strong>{{ number_format($reservation->deposit_amount ?? 0, 0, ',', '.') }}đ</strong> đã được hoàn 100%.
+                                @if($reservation->refunded_at)
+                                    <div>Thời gian: <strong>{{ $reservation->refunded_at->timezone(config('booking.timezone'))->format('H:i - d/m/Y') }}</strong></div>
+                                @endif
+                            </div>
+                        @elseif($reservation->refund_status === 'forfeited')
+                            <div class="cancellation-message cancellation-rejected">
+                                <i class="fa-solid fa-circle-xmark"></i>
+                                @if($reservation->cancel_type === 'no_show')
+                                    Bạn không đến nhận bàn trong thời gian giữ bàn nên tiền cọc <strong>{{ number_format($reservation->deposit_amount ?? 0, 0, ',', '.') }}đ</strong> không được hoàn lại.
+                                @else
+                                    Hủy sau thời hạn hủy miễn phí nên tiền cọc <strong>{{ number_format($reservation->deposit_amount ?? 0, 0, ',', '.') }}đ</strong> không được hoàn lại.
+                                @endif
+                            </div>
+                        @elseif($reservation->refund_status === 'pending' && $reservation->cancel_type === 'free')
+                            <div class="cancellation-message cancellation-pending">
+                                <i class="fa-solid fa-clock"></i>
+                                Đã hủy đặt bàn. Tiền cọc <strong>{{ number_format($reservation->deposit_amount ?? 0, 0, ',', '.') }}đ</strong> đang chờ nhà hàng chuyển khoản hoàn lại.
+                            </div>
+                        @elseif($reservation->refund_status === 'pending')
+                            <div class="cancellation-message cancellation-pending">
+                                <i class="fa-solid fa-clock"></i>
+                                Đơn đã hủy. Nhà hàng sẽ đối soát khoản chuyển khoản của bạn và liên hệ nếu cần hoàn tiền.
+                            </div>
+                        @endif
+                    @endif
+
+                    @if($canCancel && $reservationDateTime)
+                        <form class="cancel-form js-cancel-reservation"
+                              action="{{ route('reservations.cancel', $reservation->id) }}"
+                              method="POST"
+                              data-deposit-held="{{ $depositHeld ? 1 : 0 }}"
+                              data-booking-ts="{{ $bookingAtTs }}"
+                              data-free-seconds="{{ \App\Models\Reservation::freeCancelMinutes() * 60 }}"
+                              data-server-now="{{ now()->getTimestamp() }}"
+                              data-late-msg="{{ \App\Models\Reservation::lateCancelWarning() }}"
+                              data-free-msg="Bạn chắc chắn muốn hủy đặt bàn? Tiền cọc {{ number_format($reservation->deposit_amount ?? 0, 0, ',', '.') }}đ sẽ được hoàn 100%."
+                              data-unpaid-msg="Bạn chắc chắn muốn hủy đặt bàn này?">
                             @csrf
+                            <input type="hidden" name="confirm_late" value="0">
 
                             <label for="cancel-reason-{{ $reservation->id }}">
                                 Lý do hủy (không bắt buộc)
@@ -207,21 +253,49 @@
                                 placeholder="Nhập lý do nếu có..."
                             ></textarea>
 
-                            <button type="submit"
-                                    class="btn-request-cancel"
-                                    onclick="return confirm('Bạn muốn gửi yêu cầu hủy đặt bàn? Tiền cọc không tự động hoàn lại.')">
+                            <button type="submit" class="btn-request-cancel">
                                 <i class="fa-solid fa-ban"></i>
-                                Gửi yêu cầu hủy
+                                Hủy đặt bàn
                             </button>
 
-                            <p class="cancel-note">
-                                Chỉ được gửi yêu cầu khi đã xác nhận cọc và còn hơn 5 phút trước giờ đặt bàn.
-                                Tiền cọc không tự động hoàn lại.
-                            </p>
+                            @if($depositHeld)
+                                <p class="cancel-note">
+                                    Hủy trước giờ hẹn tối thiểu {{ \App\Models\Reservation::freeCancelMinutes() }} phút: hoàn 100% tiền cọc.
+                                    Hủy muộn hơn: mất toàn bộ tiền cọc.
+                                    Không đến trong {{ \App\Models\Reservation::noShowGraceMinutes() }} phút sau giờ hẹn: bàn được mở lại và mất cọc.
+                                </p>
+                            @endif
                         </form>
                     @endif
-                    
-                                     {{-- BIÊN LAI CHUYỂN KHOẢN CỌC (chỉ xem; ảnh được tải lên ở bước đặt cọc) --}}
+
+                                     {{-- THÔNG BÁO TRẠNG THÁI CỌC --}}
+                    @if($reservation->status === 'pending_deposit' && $reservation->payment_status === 'deposit_submitted')
+                        <div class="cancellation-message cancellation-pending">
+                            <i class="fa-solid fa-clock"></i>
+                            @if($reservation->deposit_check_status === 'not_found')
+                                Nhân viên đang đối chiếu giao dịch của bạn. Đơn vẫn được giữ; nhà hàng có thể liên hệ để kiểm tra thêm.
+                            @else
+                                Đã gửi biên lai. Đơn đặt bàn đang chờ nhân viên xác nhận thanh toán.
+                            @endif
+                        </div>
+                    @elseif($reservation->status === 'pending_deposit' && $reservation->payment_status === 'unpaid')
+                        <div class="cancellation-message cancellation-pending">
+                            <i class="fa-solid fa-hourglass-half"></i>
+                            Vui lòng chuyển khoản tiền cọc và gửi biên lai để nhà hàng xác nhận giữ bàn.
+                        </div>
+                   @elseif($reservation->payment_status === 'deposit_paid' && $reservation->status !== 'cancelled')
+    <div class="cancellation-message cancellation-approved">
+        <i class="fa-solid fa-circle-check"></i>
+
+        @if($reservation->status === 'confirmed')
+            Nhà hàng đã xác nhận đặt bàn và nhận tiền cọc của bạn.
+        @else
+            Nhà hàng đã xác nhận nhận tiền cọc của bạn.
+        @endif
+    </div>
+@endif
+
+                    {{-- BIÊN LAI CHUYỂN KHOẢN CỌC (chỉ xem; ảnh được tải lên ở bước đặt cọc) --}}
                     @if($reservation->receipts->isNotEmpty())
                         <div class="receipt-box">
                             <div class="receipt-title">
@@ -358,15 +432,7 @@
                             </div>
                             <div class="info-item">
                                 <strong><i class="fa-solid fa-credit-card"></i> Trạng thái thanh toán cọc</strong>
-                                @if($reservation->payment_status === 'deposit_paid')
-                                    Đã xác nhận cọc
-                                @elseif($reservation->payment_status === 'deposit_submitted')
-                                    Đã gửi thông tin cọc, chờ xác nhận
-                                @elseif($reservation->payment_status === 'unpaid')
-                                    Chưa thanh toán cọc
-                                @else
-                                    {{ $reservation->payment_status ?? 'Chưa cập nhật' }}
-                                @endif
+                                {{ $reservation->depositStateLabel() }}
                             </div>
                             <div class="info-item">
                                 <strong><i class="fa-solid fa-circle-info"></i> Trạng thái đặt bàn</strong>
@@ -653,4 +719,5 @@
         }
     });
 </script>
+@include('partials.cancel-reservation-js')
 @endsection

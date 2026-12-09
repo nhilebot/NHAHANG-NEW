@@ -20,7 +20,7 @@ $depositAmount = \App\Models\Reservation::calcDeposit((int) $total);
     $bankID      = config('services.bank.id');
     $accountNo   = config('services.bank.account');
     $accountName = config('services.bank.name'); 
-    $info = "Dat coc " . ($latestReservation->code ?? $latestReservation->id ?? '0');
+    $info = "Đặt cọc bàn " . ($latestReservation->code ?? $latestReservation->id ?? '0');
     $infoEncoded = urlencode($info);
     $nameEncoded = urlencode($accountName);
     $qrUrl = "https://img.vietqr.io/image/{$bankID}-{$accountNo}-compact.png?amount={$depositAmount}&addInfo={$infoEncoded}&accountName={$nameEncoded}";
@@ -147,7 +147,12 @@ $depositAmount = \App\Models\Reservation::calcDeposit((int) $total);
             </div>
         @elseif($latestReservation && $latestReservation->status === 'pending_deposit' && $latestReservation->payment_status === 'deposit_submitted')
             <div class="alert alert-info" role="status">
-                Bạn đã gửi xác nhận chuyển khoản. Đơn đang chờ nhân viên đối soát nên món và bàn đã được khóa chỉnh sửa.
+                <strong>Đã gửi biên lai. Đơn đặt bàn đang chờ nhân viên xác nhận thanh toán.</strong><br>
+                @if($latestReservation->depositSubmittedTime())
+                    Biên lai được gửi lúc {{ $latestReservation->depositSubmittedTime()->format('H:i d/m/Y') }}.
+                @endif
+                Đơn không bị hủy trong lúc chờ nhân viên đối soát; món và bàn đã được khóa chỉnh sửa.
+                Bạn có thể xem lại biên lai trong <a href="{{ route('orders.history') }}">lịch sử đặt bàn</a>.
             </div>
         @endif
 
@@ -307,6 +312,7 @@ $depositAmount = \App\Models\Reservation::calcDeposit((int) $total);
                     <h6 class="font-weight-bold mb-3">Mã QR thanh toán tự động</h6>
                     <img id="qr-payment-img" src="{{ $qrUrl }}" alt="QR Code Payment" class="img-fluid mb-3">
                     <div class="bank-info-box">
+                        <p class="small mb-1">Số tiền cọc cần chuyển: <strong id="qr-deposit-amount" style="color:#c0392b;">{{ number_format($depositAmount, 0, ',', '.') }}đ</strong></p>
                         <p class="small mb-1">Chủ tài khoản: <strong style="color:var(--ft-bg, #111010);">{{ $accountName }}</strong></p>
                         <p class="small mb-0">Nội dung CK: <strong style="color: var(--ct-gold-text, #8a6a28);">{{ $info }}</strong></p>
                     </div>
@@ -622,6 +628,8 @@ const depositAmount = total > 0 ? Math.round(total * 20 / 100) : TABLE_ONLY_DEPO
     document.getElementById('deposit-total-text').innerText = new Intl.NumberFormat('vi-VN').format(depositAmount) + ' VNĐ';
     const btnDeposit = document.getElementById('checkout-deposit-text');
     if (btnDeposit) btnDeposit.innerText = new Intl.NumberFormat('vi-VN').format(depositAmount);
+    const qrDeposit = document.getElementById('qr-deposit-amount');
+    if (qrDeposit) qrDeposit.innerText = new Intl.NumberFormat('vi-VN').format(depositAmount) + 'đ';
     document.getElementById('remaining-total-text').innerText = new Intl.NumberFormat('vi-VN').format(remainingAmount) + ' VNĐ';
 
     const promoRow = document.getElementById('promo-row');
@@ -650,6 +658,9 @@ const depositAmount = total > 0 ? Math.round(total * 20 / 100) : TABLE_ONLY_DEPO
             alert('Vui lòng tải ảnh biên lai chuyển khoản trước khi xác nhận đặt cọc.');
             return;
         }
+        if (window.__checkoutSubmitting) return;   // chống bấm nhiều lần -> không gửi trùng biên lai
+        window.__checkoutSubmitting = true;
+        document.querySelectorAll('.btn-luxury-pay, .btn-checkout').forEach(function (b) { b.disabled = true; });
         document.getElementById('checkoutForm').submit();
     }
 

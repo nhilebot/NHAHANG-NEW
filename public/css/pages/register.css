@@ -74,7 +74,7 @@ body { background: #eef1f5; }
 .auth-card .sub {
     margin: 0 0 26px;
     font-size: 15px;
-    color: var(--muted);
+    /* color: var(--muted); */
 }
 
 .field { margin-bottom: 16px; }

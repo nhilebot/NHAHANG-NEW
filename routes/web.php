@@ -90,11 +90,9 @@ Route::get('/order-history', [App\Http\Controllers\OrderController::class, 'hist
     Route::post('/order/store', [OrderController::class, 'store'])->name('order.store');
     Route::post('/order/{id}/cancel', [OrderController::class, 'cancel'])
     ->name('order.cancel');
-    // Khách gửi yêu cầu hủy đặt bàn
-Route::post('/reservations/{id}/request-cancellation', [
-    ReservationController::class,
-    'requestCancellation',
-])->name('reservations.requestCancellation');
+    // Khách hủy đặt bàn trực tiếp (hoàn/mất cọc theo config/booking.php)
+Route::post('/reservations/{id}/cancel', [ReservationController::class, 'cancel'])
+    ->name('reservations.cancel');
 
     // Biên lai chuyển khoản cọc: khách tải lên; chủ đơn / staff / admin được xem (phân quyền trong controller)
     Route::get('/deposit-receipts/{receipt}', [\App\Http\Controllers\ReservationReceiptController::class, 'show'])
@@ -167,7 +165,12 @@ Route::put('/orders/{id}', [OrderController::class, 'update'])->name('orders.upd
 Route::delete('/orders/{id}', [OrderController::class, 'destroy'])->name('orders.destroy');
         // Quản lý đặt bàn & đơn hàng
         Route::get('/reservations', [ReservationController::class, 'adminIndex'])->name('reservations.index');
+        // Khu vực "ĐƠN CHỜ XÁC NHẬN CỌC": làm mới danh sách + ghi nhận "chưa tìm thấy giao dịch"
+        Route::get('/reservations/pending-deposits', [ReservationController::class, 'pendingDeposits'])->name('reservations.pendingDeposits');
+        Route::post('/reservations/{id}/deposit-not-found', [ReservationController::class, 'markDepositNotFound'])->name('reservations.markDepositNotFound');
         Route::post('/reservations/{id}/update-status', [ReservationController::class, 'updateStatus'])->name('reservations.updateStatus');
+        Route::post('/reservations/{id}/cancel', [ReservationController::class, 'staffCancel'])->name('reservations.cancel');
+        Route::post('/reservations/{id}/no-show', [ReservationController::class, 'markNoShow'])->name('reservations.noShow');
         Route::post('/reservations/{id}/review-cancellation', [ReservationController::class, 'reviewCancellation',])->name('reservations.reviewCancellation');
 Route::post(
     '/reservations/{id}/confirm-refund',
@@ -188,10 +191,6 @@ Route::post(
     '/reservations/{id}/review-cancellation',
     [ReservationController::class, 'reviewCancellation']
 )->name('reservations.reviewCancellation');
-Route::post(
-    '/reservations/{id}/confirm-refund',
-    [ReservationController::class, 'confirmRefund']
-)->name('reservations.confirmRefund');
     // 🟢 Tuyến đường xem lịch (Không bị chặn)
     Route::get('/schedule', [\App\Http\Controllers\StaffDashboardController::class, 'schedule'])->name('schedule');
 
@@ -209,9 +208,15 @@ Route::post(
 
         // Đặt bàn & Order
         Route::get('/reservations', [ReservationController::class, 'adminIndex'])->name('reservations.index');
+        // Khu vực "ĐƠN CHỜ XÁC NHẬN CỌC": làm mới danh sách + ghi nhận "chưa tìm thấy giao dịch"
+        Route::get('/reservations/pending-deposits', [ReservationController::class, 'pendingDeposits'])->name('reservations.pendingDeposits');
+        Route::post('/reservations/{id}/deposit-not-found', [ReservationController::class, 'markDepositNotFound'])->name('reservations.markDepositNotFound');
         Route::get('/reservations/create', [ReservationController::class, 'create'])->name('reservations.create');
         Route::post('/reservations/store', [ReservationController::class, 'staffStore'])->name('reservations.store');
         Route::post('/reservations/{id}/update-status', [ReservationController::class, 'updateStatus'])->name('reservations.updateStatus');
+        Route::post('/reservations/{id}/cancel', [ReservationController::class, 'staffCancel'])->name('reservations.cancel');
+        Route::post('/reservations/{id}/no-show', [ReservationController::class, 'markNoShow'])->name('reservations.noShow');
+        Route::post('/reservations/{id}/confirm-refund', [ReservationController::class, 'confirmRefund'])->name('reservations.confirmRefund');
         Route::post('/reservations/{id}/pay', [ReservationController::class, 'pay'])->name('reservations.pay');
         Route::post('/reservations/{id}/promotion', [ReservationPromotionController::class, 'staffApply'])->name('reservations.promotion.apply');
         Route::delete('/reservations/{id}/promotion', [ReservationPromotionController::class, 'staffRemove'])->name('reservations.promotion.remove');

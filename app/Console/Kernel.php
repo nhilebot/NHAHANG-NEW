@@ -12,8 +12,12 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule): void
     {
-        $schedule->command('reservations:expire-pending-deposits')
-            ->everyFiveMinutes()
+        // KHÔNG có tác vụ tự hủy đơn PENDING: đơn chờ xác nhận cọc chỉ hiện cảnh báo
+        // (PENDING_WARN_MINUTES), nhân viên tự quyết định Xác nhận cọc hoặc Hủy đơn.
+
+        // Quét khách không đến (No-show): đơn ĐÃ XÁC NHẬN CỌC, quá giờ hẹn + NO_SHOW_GRACE_MINUTES mà chưa check-in.
+        $schedule->command('reservations:mark-no-shows')
+            ->everyMinute()
             ->withoutOverlapping();
     }
 

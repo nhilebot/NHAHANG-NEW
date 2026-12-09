@@ -12,8 +12,8 @@
 
 @php
     $total = (int) ($booking->total_price ?? 0);
-    $deposit = min((int) ($booking->deposit_amount ?? 0), $total);
-    $remaining = max(0, $total - $deposit);
+$deposit = (int) ($booking->deposit_amount ?? 0);
+$remaining = max(0, $total - $deposit);
 
     $reservationDate = $booking->reservation_date
         ? \Illuminate\Support\Carbon::parse($booking->reservation_date)->format('d/m/Y')

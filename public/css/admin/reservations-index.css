@@ -506,3 +506,112 @@
         flex-direction: column;
     }
 }
+/* ==============================
+   BỘ LỌC MỨC ĐỘ ƯU TIÊN
+============================== */
+
+.reservation-priority-filter {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 18px 20px;
+    border-bottom: 1px solid #eee;
+}
+
+.priority-filter {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    padding: 10px 16px;
+    border: 1px solid #e2e5e9;
+    border-radius: 8px;
+    background: #fff;
+    color: #495057;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.priority-filter:hover {
+    background: #f5f7fa;
+    border-color: #adb5bd;
+}
+
+.priority-filter.active {
+    background: #263b5e;
+    border-color: #263b5e;
+    color: #fff;
+}
+
+.priority-count {
+    min-width: 23px;
+    height: 23px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 6px;
+    border-radius: 20px;
+    background: #edf0f4;
+    color: #495057;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.priority-filter.active .priority-count {
+    background: rgba(255, 255, 255, 0.2);
+    color: #fff;
+}
+
+/* Thông tin thời gian chờ cọc */
+.deposit-waiting-time {
+    margin-top: 7px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+/* Ẩn dòng không thuộc nhóm đang chọn */
+.reservation-row[hidden] {
+    display: none !important;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .reservation-priority-filter {
+        padding: 12px;
+        gap: 8px;
+    }
+
+    .priority-filter {
+        flex: 1 1 calc(50% - 8px);
+        padding: 9px 10px;
+        font-size: 12px;
+    }
+}
+
+/* Lý do hủy đơn: chữ nghiêng, nằm trong khung kết quả hủy */
+.cancel-reason-note {
+    margin-top: 2px;
+    font-size: 14px;
+    font-style: italic;
+    color: #2d3748;
+    line-height: 1.4;
+    word-break: break-word;
+}
+/* ===== Thêm vào CUỐI file css/admin/reservations-index.css ===== */
+
+/* Dòng thông báo khi nhóm ưu tiên đang lọc không có đơn */
+.filter-empty-row[hidden] {
+    display: none !important;
+}
+
+.filter-empty-row:hover {
+    background: transparent !important;
+}
+
+.cancellation-result.pending-refund {
+    color: #c2410c;
+    background: #fff7ed;
+    border: 1px solid #fed7aa;
+}

@@ -74,7 +74,7 @@ class OrderController extends Controller
     
 public function history()
 {
-    app(\App\Services\PendingReservationExpiry::class)->expire();
+    app(\App\Services\ReservationCancellationService::class)->scanNoShows();
 
     $orders = \App\Models\Order::with(['items.menu', 'table'])
         ->where('user_id', \Illuminate\Support\Facades\Auth::id())

@@ -10,6 +10,9 @@ class TableController extends Controller
 {
     public function index()
 {
+    app(\App\Services\ReservationCancellationService::class)->scanNoShows();
+    \App\Models\Table::releaseExpiredCleaning();
+
     // 1. Lấy tất cả bàn từ database
    $tables = Table::paginate(10); // Lấy 10 dòng mỗi trang và cho phép phân trang 
 

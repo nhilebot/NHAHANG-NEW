@@ -24,14 +24,19 @@ class AdminController extends Controller
 
     public function index()
     {
-        app(\App\Services\PendingReservationExpiry::class)->expire();
+        app(\App\Services\ReservationCancellationService::class)->scanNoShows();
         $reservations = Reservation::with(['user', 'table'])->latest()->get();
         $orders       = Order::with('user')->latest()->get();
         $menus        = Menu::all();
 
-        $totalRevenue = Order::sum('total_price');
-        $totalToday   = Order::whereDate('created_at', today())->sum('total_price');
-        $totalMonth   = Order::whereMonth('created_at', now()->month)->sum('total_price');
+        // Đơn đã hủy (kể cả đơn đặt bàn được hoàn cọc) KHÔNG tính vào doanh thu.
+        $totalRevenue = Order::where('status', '!=', 'cancelled')->sum('total_price');
+        $totalToday   = Order::where('status', '!=', 'cancelled')->whereDate('created_at', today())->sum('total_price');
+        $totalMonth   = Order::where('status', '!=', 'cancelled')->whereMonth('created_at', now()->month)->sum('total_price');
+
+        // Doanh thu phạt cọc (hủy muộn / khách không đến): nhà hàng giữ 100% tiền cọc.
+        $forfeitedTotal = (int) Reservation::forfeited()->sum('deposit_amount');
+        $forfeitedToday = (int) Reservation::forfeited()->whereDate('forfeited_at', today())->sum('deposit_amount');
 
         // ── MÓN BÁN CHẠY NHẤT ──────────────────────────────────────────────
         // Dùng CHUNG một hàm với trang khách (App\Support\BestSellers) để hai nơi luôn khớp nhau:
@@ -124,6 +129,8 @@ class AdminController extends Controller
             'totalRevenue',
             'totalToday',
             'totalMonth',
+            'forfeitedTotal',
+            'forfeitedToday',
             'stats',
             'todayKey',
             'todayStaffOnDuty',

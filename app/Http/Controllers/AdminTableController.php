@@ -12,6 +12,8 @@ class AdminTableController extends Controller
 
     public function index()
     {
+        app(\App\Services\ReservationCancellationService::class)->scanNoShows();
+        Table::releaseExpiredCleaning();
         $tables = Table::paginate(10);
         return view('admin.tables.index', compact('tables'));
     }

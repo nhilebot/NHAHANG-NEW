@@ -10,8 +10,8 @@
 body {
     /* Lớp phủ xanh navy (màu chủ đạo của form) để chữ và khung form nổi rõ trên ảnh */
     background:
-        linear-gradient(rgba(4, 21, 38, .55), rgba(4, 21, 38, .72)),
-        url('../../images/auth-bg.jpg') center 40% / cover no-repeat fixed;
+        linear-gradient(rgba(221, 204, 127, 0.229), rgba(221, 204, 127, 0.229)),
+        url('../../images/beer.jpg') center 40% / cover no-repeat fixed;
     background-color: #1a1410;                 /* màu dự phòng khi ảnh chưa tải xong */
 }
 

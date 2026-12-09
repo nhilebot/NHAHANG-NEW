@@ -30,7 +30,7 @@ class ReservationController extends Controller
      */
     public function index(Request $request)
     {
-        app(\App\Services\PendingReservationExpiry::class)->expire();
+        app(\App\Services\ReservationCancellationService::class)->scanNoShows();
         Table::releaseExpiredCleaning();
 
         $menus  = Menu::all();
@@ -328,85 +328,250 @@ public function store(Request $request)
     /**
      * Danh sách đặt bàn — dùng chung cho Admin và Staff.
      */
-    public function adminIndex()
+  public function adminIndex()
+{
+    app(\App\Services\ReservationCancellationService::class)->scanNoShows();
+
+    $user = auth()->user();
+
+    // Lấy toàn bộ đơn đặt bàn, bao gồm cả đơn đã gửi biên lai chờ xác nhận cọc.
+    $allReservations = Reservation::with([
+        'user',
+        'table',
+        'receipts'
+    ])->latest()->get();
+
+    // Staff hoặc Admin truy cập route /staff/*.
+    if ($user->isStaff() || ($user->isAdmin() && request()->is('staff/*'))) {
+
+        $now = now()->timestamp;
+
+        // Sắp xếp đơn theo mức độ ưu tiên.
+        $reservations = $allReservations->sort(function ($a, $b) use ($now) {
+
+            $getPriority = function ($reservation) use ($now) {
+
+                // Chỉ phân loại ưu tiên đối với đơn đã gửi biên lai và chờ xác nhận cọc.
+                if (!$reservation->isAwaitingDepositConfirmation()) {
+                    return [0, 0];
+                }
+
+                $receiptTime = $reservation->receipts
+                    ->min('created_at');
+
+                if (!$receiptTime) {
+                    return [0, 0];
+                }
+
+                $waitingSeconds = max(
+                    0,
+                    $now - $receiptTime->timestamp
+                );
+
+                $waitingMinutes = $waitingSeconds / 60;
+
+                if ($waitingMinutes >= 15) {
+                    $priority = 3;
+                } elseif ($waitingMinutes >= 10) {
+                    $priority = 2;
+                } elseif ($waitingMinutes >= 5) {
+                    $priority = 1;
+                } else {
+                    $priority = 0;
+                }
+
+                return [$priority, $waitingSeconds];
+            };
+
+            [$priorityA, $waitingA] = $getPriority($a);
+            [$priorityB, $waitingB] = $getPriority($b);
+
+            // Mức độ ưu tiên cao hơn đứng trước.
+            if ($priorityA !== $priorityB) {
+                return $priorityB <=> $priorityA;
+            }
+
+            // Cùng mức ưu tiên: đơn chờ lâu hơn đứng trước.
+            if ($waitingA !== $waitingB) {
+                return $waitingB <=> $waitingA;
+            }
+
+            // Nếu bằng nhau: giữ đơn mới hơn đứng trước.
+            return $b->created_at <=> $a->created_at;
+        })->values();
+
+        return view('staff.reservations', compact('reservations'));
+    }
+
+    // Admin truy cập giao diện quản lý riêng: giữ nguyên cách tách đơn cọc.
+    $pendingDeposits = $this->awaitingDepositQuery()->get();
+
+    $reservations = $allReservations
+        ->reject(fn (Reservation $r) => $r->isAwaitingDepositConfirmation())
+        ->values();
+
+    if ($user->isAdmin()) {
+        return view('admin.reservations.index', compact(
+            'reservations',
+            'pendingDeposits'
+        ));
+    }
+
+    abort(403);
+}
+
+    /**
+     * Truy vấn các đơn đang chờ nhân viên xác nhận cọc (cũ nhất trước) kèm dữ liệu cần hiển thị.
+     */
+    private function awaitingDepositQuery()
     {
-        app(\App\Services\PendingReservationExpiry::class)->expire();
-        app(\App\Services\PendingReservationExpiry::class)->expire();
-        $user         = auth()->user();
-        $reservations = Reservation::with(['user', 'table', 'receipts'])->latest()->get();
+        return Reservation::awaitingDepositConfirmation()
+            ->with(['table', 'latestReceipt', 'reservationItems', 'depositChecker:id,name']);
+    }
 
-        // Staff, hoặc Admin vào route /staff/*  -> giao diện phục vụ
-        if ($user->isStaff() || ($user->isAdmin() && request()->is('staff/*'))) {
-            return view('staff.reservations', compact('reservations'));
+    /**
+     * Danh sách "ĐƠN CHỜ XÁC NHẬN CỌC" dạng AJAX để trang nhân viên tự làm mới.
+     * Thứ tự do database quyết định (gửi biên lai sớm nhất lên đầu), JavaScript không sắp xếp lại.
+     */
+    public function pendingDeposits(Request $request)
+    {
+        app(\App\Services\ReservationCancellationService::class)->scanNoShows();
+
+        $pendingDeposits = $this->awaitingDepositQuery()->get();
+        $role = $request->is('admin/*') ? 'admin' : 'staff';
+
+        return response()->json([
+            'count'  => $pendingDeposits->count(),
+            'now_ms' => now()->timestamp * 1000,
+            'html'   => view('partials.pending-deposits-list', [
+                'pendingDeposits' => $pendingDeposits,
+                'role'            => $role,
+            ])->render(),
+        ]);
+    }
+
+    /**
+     * Nhân viên kiểm tra tài khoản ngân hàng nhưng CHƯA THẤY giao dịch.
+     * Chỉ ghi chú kết quả đối chiếu: KHÔNG đổi payment_status, KHÔNG hủy đơn, KHÔNG giải phóng bàn.
+     * Đơn tiếp tục nằm trong khu vực chờ xác nhận cọc.
+     */
+    public function markDepositNotFound(Request $request, $id)
+    {
+        $data = $request->validate([
+            'note' => ['required', 'string', 'min:3', 'max:500'],
+        ], [
+            'note.required' => 'Vui lòng nhập ghi chú (đã kiểm tra những gì, dự định liên hệ khách...).',
+            'note.min'      => 'Ghi chú quá ngắn.',
+            'note.max'      => 'Ghi chú tối đa 500 ký tự.',
+        ]);
+
+        try {
+            DB::transaction(function () use ($id, $data) {
+                $reservation = Reservation::lockForUpdate()->findOrFail($id);
+
+                if (!$reservation->isAwaitingDepositConfirmation()) {
+                    throw new \DomainException('Đơn này không còn ở trạng thái chờ xác nhận cọc (có thể đã được xử lý).');
+                }
+
+                $reservation->deposit_check_status = 'not_found';
+                $reservation->deposit_check_note   = trim($data['note']);
+                $reservation->deposit_checked_at   = now();
+                $reservation->deposit_checked_by   = auth()->id();
+                $reservation->save();
+            });
+        } catch (\DomainException $e) {
+            if ($request->expectsJson()) {
+                return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+            }
+            return back()->with('error', $e->getMessage());
         }
 
-        if ($user->isAdmin()) {
-            return view('admin.reservations.index', compact('reservations'));
+        $message = 'Đã ghi nhận: chưa tìm thấy giao dịch. Đơn vẫn chờ đối chiếu, chưa xác nhận thanh toán.';
+        if ($request->expectsJson()) {
+            return response()->json(['success' => true, 'message' => $message]);
         }
-
-        abort(403);
+        return back()->with('success', $message);
     }
 
 /**
- * Khách gửi yêu cầu hủy đặt bàn đã xác nhận cọc.
+ * Khách hủy đặt bàn trên Website (hủy trực tiếp, không cần nhân viên duyệt).
+ * Quy tắc hoàn/mất cọc nằm trong ReservationCancellationService (mốc phút lấy từ config/booking.php).
  */
-public function requestCancellation(Request $request, $id)
+public function cancel(Request $request, $id)
+{
+    return $this->handleCancel($request, (int) $id, auth()->id());
+}
+
+/** Staff/Admin hủy đặt bàn trên trang Quản lý — cùng quy tắc với khách. */
+public function staffCancel(Request $request, $id)
+{
+    return $this->handleCancel($request, (int) $id, null);
+}
+
+private function handleCancel(Request $request, int $id, ?int $ownerId)
 {
     $data = $request->validate([
         'cancellation_reason' => ['nullable', 'string', 'max:1000'],
+        'confirm_late'        => ['nullable', 'boolean'],
     ]);
 
     try {
-        \Illuminate\Support\Facades\DB::transaction(function () use ($id, $data) {
-            $reservation = \App\Models\Reservation::where('user_id', auth()->id())
-                ->lockForUpdate()
-                ->findOrFail($id);
-
-            if (
-                !in_array($reservation->status, ['pending', 'confirmed'], true)
-                || $reservation->payment_status !== 'deposit_paid'
-                || !$reservation->deposit_paid_at
-            ) {
-                throw new \DomainException(
-                    'Chỉ được yêu cầu hủy khi đặt bàn đã được nhân viên xác nhận cọc.'
-                );
-            }
-
-            $reservationDateTime = \Carbon\Carbon::parse(
-                $reservation->reservation_date->format('Y-m-d') . ' ' .
-                $reservation->reservation_time
-            );
-
-            if (now()->greaterThanOrEqualTo($reservationDateTime->copy()->subMinutes(5))) {
-    throw new \DomainException(
-        'Bạn chỉ được yêu cầu hủy khi còn hơn 5 phút trước giờ đặt bàn.'
-    );
-}
-
-            if ($reservation->cancellation_status === 'pending') {
-                throw new \DomainException(
-                    'Yêu cầu hủy của bạn đang chờ nhân viên xử lý.'
-                );
-            }
-
-            $reservation->cancellation_status = 'pending';
-            $reservation->cancellation_reason = $data['cancellation_reason'] ?? null;
-            $reservation->cancellation_requested_at = now();
-            $reservation->cancellation_reviewed_at = null;
-            $reservation->cancellation_reviewed_by = null;
-            $reservation->save();
-        });
+        $reservation = app(\App\Services\ReservationCancellationService::class)->cancel(
+            $id,
+            $ownerId,
+            auth()->id(),
+            (bool) ($data['confirm_late'] ?? false),
+            $data['cancellation_reason'] ?? null
+        );
+    } catch (\App\Exceptions\LateCancellationRequiresConfirmation $e) {
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => false,
+                'needs_confirmation' => true,
+                'message' => $e->getMessage(),
+            ], 409);
+        }
+        return back()->with('error', 'Đã quá thời hạn hủy miễn phí. Vui lòng bấm Hủy lại và xác nhận cảnh báo mất cọc.');
     } catch (\DomainException $e) {
+        if ($request->expectsJson()) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        }
         return back()->with('error', $e->getMessage());
     }
 
-    return back()->with(
-        'success',
-        'Đã gửi yêu cầu hủy đặt bàn. Vui lòng chờ nhân viên xử lý. Tiền cọc không tự động hoàn lại.'
-    );
+    $message = match ($reservation->cancel_type) {
+        Reservation::CANCEL_FREE   => 'Đã hủy đặt bàn. Tiền cọc ' . number_format((int) $reservation->deposit_amount, 0, ',', '.') . 'đ sẽ được nhà hàng hoàn 100% (đang chờ nhân viên chuyển khoản).',
+        Reservation::CANCEL_LATE   => 'Đã hủy đặt bàn. Do hủy muộn nên tiền cọc không được hoàn lại.',
+        default                    => 'Đã hủy đặt bàn.',
+    };
+
+    if ($request->expectsJson()) {
+        return response()->json(['success' => true, 'message' => $message]);
+    }
+    return back()->with('success', $message);
+}
+
+/** Nhân viên bấm "Khách không đến" (No-show): mất cọc, mở lại bàn. */
+public function markNoShow(Request $request, $id)
+{
+    try {
+        app(\App\Services\ReservationCancellationService::class)->markNoShow((int) $id, auth()->id());
+    } catch (\DomainException $e) {
+        if ($request->expectsJson()) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        }
+        return back()->with('error', $e->getMessage());
+    }
+
+    $message = 'Đã đánh dấu khách không đến. Tiền cọc được giữ lại (doanh thu phạt cọc) và bàn đã được mở lại.';
+    if ($request->expectsJson()) {
+        return response()->json(['success' => true, 'message' => $message]);
+    }
+    return back()->with('success', $message);
 }
 
 /**
+ * [LUỒNG CŨ - chỉ để xử lý các yêu cầu hủy đã tạo trước khi có hủy trực tiếp]
  * Nhân viên hoặc quản trị viên duyệt/từ chối yêu cầu hủy.
  */
 public function reviewCancellation(Request $request, $id)
@@ -521,22 +686,24 @@ public function confirmRefund($id)
             $reservation = \App\Models\Reservation::lockForUpdate()
                 ->findOrFail($id);
 
-            if (
-                $reservation->status !== 'cancelled'
-                || $reservation->cancellation_status !== 'approved'
-            ) {
+            // Hợp lệ: hủy hợp lệ theo luồng mới (cancel_type = free) HOẶC yêu cầu hủy cũ đã được duyệt.
+            $isFreeCancel   = $reservation->cancel_type === \App\Models\Reservation::CANCEL_FREE;
+            $isLegacyApproved = $reservation->cancellation_status === 'approved';
+
+            if ($reservation->status !== 'cancelled' || (!$isFreeCancel && !$isLegacyApproved)) {
                 throw new \DomainException(
-                    'Đặt bàn chưa được duyệt hủy.'
+                    'Đặt bàn này không thuộc trường hợp hủy hợp lệ cần hoàn cọc.'
                 );
             }
 
-            if ($reservation->refund_status !== 'pending') {
+            // Chặn xác nhận lần 2 / đơn không ở trạng thái chờ hoàn.
+            if ($reservation->refund_status !== \App\Models\Reservation::REFUND_PENDING) {
                 throw new \DomainException(
-                    'Khoản tiền cọc này không ở trạng thái chờ hoàn.'
+                    'Khoản tiền cọc này không ở trạng thái chờ hoàn hoặc đã được xác nhận hoàn trước đó.'
                 );
             }
 
-            $reservation->refund_status = 'refunded';
+            $reservation->refund_status = \App\Models\Reservation::REFUND_REFUNDED;
             $reservation->refunded_at = now();
             $reservation->refunded_by = auth()->id();
             $reservation->save();
@@ -561,6 +728,11 @@ public function confirmRefund($id)
         ]);
         $newStatus = $data['status'];
 
+        // Hủy đặt bàn: đi qua service để áp dụng đúng quy tắc hoàn/mất cọc (không tự đổi trạng thái thủ công).
+        if ($newStatus === 'cancelled') {
+            return $this->handleCancel($request, (int) $id, null);
+        }
+
         $oldStatus = null;
         $sendDepositMail = false;
 
@@ -574,10 +746,10 @@ public function confirmRefund($id)
                 }
 
                 if ($oldStatus === 'pending_deposit'
-                    && $newStatus === 'pending'
-                    && $reservation->payment_status !== 'deposit_submitted') {
-                    throw new \DomainException('Khách chưa xác nhận đã chuyển khoản tiền cọc.');
-                }
+    && $newStatus === 'confirmed'
+    && $reservation->payment_status !== 'deposit_submitted') {
+    throw new \DomainException('Khách chưa gửi biên lai thanh toán tiền cọc.');
+}
 
                 $itemService = app(\App\Services\ReservationItemService::class);
 
@@ -593,11 +765,12 @@ public function confirmRefund($id)
                     Table::where('id', $reservation->table_id)->where('status', 'empty')->update(['status' => 'reserved']);
                 }
 
-                if ($oldStatus === 'pending_deposit' && $newStatus === 'pending') {
-                    $reservation->payment_status  = 'deposit_paid';
-                    $reservation->deposit_paid_at = now();
-                    $sendDepositMail = true;
-                }
+                if ($oldStatus === 'pending_deposit' && $newStatus === 'confirmed') {
+    $reservation->payment_status = 'deposit_paid';
+    $reservation->deposit_paid_at = now();
+    $reservation->deposit_confirmed_by = auth()->id();
+    $sendDepositMail = true;
+}
 
                 $reservation->status = $newStatus;
                 $reservation->save();
@@ -638,6 +811,9 @@ public function confirmRefund($id)
                 return $reservation;
             });
         } catch (\DomainException $e) {
+            if ($request->expectsJson()) {
+                return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+            }
             return back()->with('error', $e->getMessage());
         }
 
@@ -654,6 +830,15 @@ public function confirmRefund($id)
         } elseif (self::RESERVATION_EMAILS_ENABLED && $sendDepositMail) {
             \Log::warning('Booking confirmation email skipped because the reservation has no email address.', [
                 'reservation_id' => $reservation->id,
+            ]);
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => $sendDepositMail
+    ? 'Đã xác nhận tiền cọc và đặt bàn thành công.'
+    : 'Đã cập nhật trạng thái đơn đặt bàn.',
             ]);
         }
 
@@ -1061,6 +1246,7 @@ public function updateItems(Request $request, $id)
 
   public function create()
     {
+        app(\App\Services\ReservationCancellationService::class)->scanNoShows();
         Table::releaseExpiredCleaning();
 
         // 2. Sau khi đã làm mới trạng thái, mới tiến hành lấy danh sách Bàn và Menu

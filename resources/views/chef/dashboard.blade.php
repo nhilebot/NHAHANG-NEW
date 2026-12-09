@@ -120,6 +120,6 @@
 </div>
 
 {{-- Tự động refresh mỗi 30 giây để cập nhật đơn mới --}}
-<script>setTimeout(() => location.reload(), 30000);</script>
+<script>setTimeout(() => location.reload(), 10000);</script>
 
 @endsection

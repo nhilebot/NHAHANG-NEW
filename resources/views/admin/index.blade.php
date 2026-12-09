@@ -53,6 +53,13 @@
         </div>
         <div class="stat-card">
             <div>
+                <div class="stat-label">Doanh thu phạt cọc</div>
+                <div class="stat-value stat-value--dark">{{ number_format($forfeitedTotal ?? 0) }}đ</div>
+            </div>
+            <div class="stat-icon">🚫</div>
+        </div>
+        <div class="stat-card">
+            <div>
                 <div class="stat-label">Tổng đơn hàng</div>
                 <div class="stat-value">{{ $orders->count() }}</div>
             </div>

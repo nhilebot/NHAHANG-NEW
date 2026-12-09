@@ -75,6 +75,9 @@
                                             · cần thu {{ number_format(max(0, (int)$r->total_price - (int)($r->deposit_amount ?? 0)), 0, ',', '.') }}đ
                                         @endif
                                     </span>
+                                    @if($r->status === 'pending_deposit')
+                                        @include('partials.pending-overdue-badge', ['res' => $r])
+                                    @endif
                                 </div>
 
                                 @if($g['action']['type'] === 'link')
@@ -150,6 +153,6 @@
 @endpush
 
 <script>
-    setTimeout(() => location.reload(), 30000);
+    setTimeout(() => location.reload(), 10000);
 </script>
 @endsection

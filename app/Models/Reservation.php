@@ -37,8 +37,8 @@ public static function calcDeposit(int $total): int
      * Lưu ý: 'served' -> 'paid_*' chỉ đi qua ReservationController::pay() (có tính tiền cọc).
      */
     public const TRANSITIONS = [
-        'pending_deposit' => ['pending', 'cancelled'],   // Staff xác nhận đã nhận cọc / huỷ
-        'pending'         => ['confirmed', 'cancelled'],
+    'pending_deposit' => ['confirmed', 'cancelled'],
+'pending'         => ['confirmed', 'cancelled'],
         'confirmed'       => ['arrived', 'cancelled'],
         'arrived'         => ['serving', 'cancelled'],   // Staff báo bếp
         'serving'         => ['ready', 'served'],        // Bếp nấu xong
@@ -69,6 +69,224 @@ public static function calcDeposit(int $total): int
                      ->where('payment_status', 'deposit_submitted');
               });
         });
+    }
+
+    /** Số phút sau khi tạo đơn PENDING thì hiện cảnh báo nhắc duyệt cọc (config/booking.php). */
+    public static function pendingWarnMinutes(): int
+    {
+        return max(0, (int) config('booking.pending_warn_minutes', 5));
+    }
+
+    /** Thời điểm bắt đầu cảnh báo "chờ duyệt cọc quá hạn" = created_at + PENDING_WARN_MINUTES. */
+    public function pendingWarnAt(): ?\Illuminate\Support\Carbon
+    {
+        return $this->created_at?->copy()->addMinutes(self::pendingWarnMinutes());
+    }
+
+    /**
+     * Đơn còn PENDING (chưa được nhân viên xác nhận cọc) và đã quá created_at + PENDING_WARN_MINUTES.
+     * CHỈ để hiển thị cảnh báo; KHÔNG dùng để tự hủy đơn. So sánh theo timestamp nên không lệch múi giờ.
+     */
+    public function isPendingOverdue(): bool
+    {
+        if ($this->status !== 'pending_deposit') {
+            return false;
+        }
+
+        $warnAt = $this->pendingWarnAt();
+
+        return $warnAt !== null && now()->getTimestamp() > $warnAt->getTimestamp();
+    }
+
+    /**
+     * Đơn khách đã gửi biên lai và đang chờ nhân viên đối soát/xác nhận cọc.
+     * Sắp xếp theo thời điểm gửi biên lai TĂNG DẦN (gửi sớm nhất đứng đầu) — thực hiện ở database.
+     */
+    public function scopeAwaitingDepositConfirmation($query)
+    {
+        return $query->where('status', 'pending_deposit')
+            ->where('payment_status', 'deposit_submitted')
+            ->orderByRaw('COALESCE(deposit_submitted_at, updated_at) asc')
+            ->orderBy('id');
+    }
+
+    public function isAwaitingDepositConfirmation(): bool
+    {
+        return $this->status === 'pending_deposit'
+            && $this->payment_status === 'deposit_submitted';
+    }
+
+    /** Thời điểm khách gửi biên lai (có phương án dự phòng cho dữ liệu cũ). */
+    public function depositSubmittedTime(): ?\Illuminate\Support\Carbon
+    {
+        return $this->deposit_submitted_at
+            ?? $this->latestReceipt?->created_at
+            ?? $this->updated_at;
+    }
+
+    /** Nhân viên đã kiểm tra nhưng chưa thấy giao dịch (vẫn chờ đối chiếu, chưa thanh toán). */
+    public function isDepositNotFound(): bool
+    {
+        return $this->isAwaitingDepositConfirmation()
+            && $this->deposit_check_status === 'not_found';
+    }
+
+    /** Nhãn trạng thái thanh toán cọc hiển thị cho khách. */
+    public function depositStateLabel(): string
+    {
+        return match ($this->payment_status) {
+            'deposit_paid'      => 'Đã xác nhận cọc',
+            'deposit_submitted' => $this->deposit_check_status === 'not_found'
+                ? 'Đã gửi biên lai - nhân viên đang đối chiếu giao dịch'
+                : 'Đã gửi biên lai - chờ nhân viên xác nhận',
+            'unpaid'            => 'Chưa thanh toán cọc',
+            default             => $this->payment_status ?: 'Chưa cập nhật',
+        };
+    }
+
+    public function depositConfirmer()
+    {
+        return $this->belongsTo(\App\Models\User::class, 'deposit_confirmed_by');
+    }
+
+    public function depositChecker()
+    {
+        return $this->belongsTo(\App\Models\User::class, 'deposit_checked_by');
+    }
+
+    // ------------------------------------------------------------------
+    // HỦY ĐẶT BÀN & HOÀN / MẤT CỌC
+    // ------------------------------------------------------------------
+
+    /** Giá trị refund_status. ('pending' là của luồng "khách xin hủy" cũ, vẫn giữ để không mất dữ liệu.) */
+    public const REFUND_PENDING   = 'pending';    // Chờ hoàn cọc (nhân viên chưa chuyển khoản/xác nhận)
+    public const REFUND_REFUNDED  = 'refunded';   // Đã hoàn cọc
+    public const REFUND_FORFEITED = 'forfeited';  // Mất cọc (hủy muộn / no-show)
+
+    /** Giá trị cancel_type. */
+    public const CANCEL_UNPAID  = 'unpaid';   // Hủy đơn chưa cọc
+    public const CANCEL_FREE    = 'free';     // Hủy hợp lệ, hoàn 100% cọc
+    public const CANCEL_LATE    = 'late';     // Hủy muộn, mất cọc
+    public const CANCEL_NO_SHOW = 'no_show';  // Khách không đến, mất cọc
+
+    /** Lý do ghi vào đơn khi hệ thống/nhân viên đánh dấu No-show. */
+    public const NO_SHOW_REASON = 'No-show - Khách không đến';
+
+    /** Số phút tối thiểu trước giờ hẹn để được hủy miễn phí (config/booking.php). */
+    public static function freeCancelMinutes(): int
+    {
+        return max(0, (int) config('booking.free_cancel_minutes', 5));
+    }
+
+    /** Số phút giữ bàn tối đa sau giờ hẹn (config/booking.php). */
+    public static function noShowGraceMinutes(): int
+    {
+        return max(0, (int) config('booking.no_show_grace_minutes', 5));
+    }
+
+    /** Nội dung popup cảnh báo khi hủy muộn (số phút lấy từ config). */
+    public static function lateCancelWarning(): string
+    {
+        return 'Đã quá thời hạn hủy miễn phí (trước giờ hẹn ' . self::freeCancelMinutes()
+            . ' phút). Hủy lúc này sẽ mất toàn bộ tiền cọc. Bạn có chắc chắn muốn hủy?';
+    }
+
+    /**
+     * Thời điểm giờ hẹn dưới dạng Carbon có múi giờ rõ ràng.
+     * Ghép reservation_date + reservation_time theo múi giờ nhà hàng (config booking.timezone),
+     * giống cách ReservationController::store kiểm tra giờ đặt. Khi so sánh với now() chỉ so sánh
+     * timestamp (giây UTC) nên không bị lệch múi giờ giữa server/DB/client.
+     */
+    public function bookingAt(): ?\Illuminate\Support\Carbon
+    {
+        if (!$this->reservation_date || !$this->reservation_time) {
+            return null;
+        }
+
+        $tz   = config('booking.timezone', config('app.timezone'));
+        $time = substr((string) $this->reservation_time, 0, 5); // 'H:i' (bỏ phần giây nếu có)
+
+        return \Illuminate\Support\Carbon::createFromFormat(
+            '!Y-m-d H:i',
+            $this->reservation_date->format('Y-m-d') . ' ' . $time,
+            $tz
+        );
+    }
+
+    /** Số giây còn lại tới giờ hẹn (âm nếu đã quá giờ hẹn). */
+    public function secondsUntilBooking(): ?int
+    {
+        $at = $this->bookingAt();
+
+        return $at ? $at->getTimestamp() - now()->getTimestamp() : null;
+    }
+
+    /** Còn trong thời hạn hủy miễn phí: (giờ hẹn - hiện tại) >= FREE_CANCEL_MINUTES. */
+    public function isWithinFreeCancelWindow(): bool
+    {
+        $seconds = $this->secondsUntilBooking();
+
+        return $seconds !== null && $seconds >= self::freeCancelMinutes() * 60;
+    }
+
+    /** Đã quá hạn giữ bàn: hiện tại > giờ hẹn + NO_SHOW_GRACE_MINUTES. */
+    public function isNoShowDue(): bool
+    {
+        $seconds = $this->secondsUntilBooking();
+
+        return $seconds !== null && $seconds < -(self::noShowGraceMinutes() * 60);
+    }
+
+    /** Đơn đã được nhân viên xác nhận cọc (tiền cọc đang được nhà hàng giữ), chưa check-in. */
+    public function hasDepositHeld(): bool
+    {
+        return in_array($this->status, ['pending', 'confirmed'], true)
+            && $this->payment_status === 'deposit_paid';
+    }
+
+    /** Đơn ở trạng thái còn hủy được (chưa check-in). Check-in rồi thì đi theo luồng phục vụ/thanh toán. */
+    public function isCancellable(): bool
+    {
+        return in_array($this->status, ['pending_deposit', 'pending', 'confirmed'], true);
+    }
+
+    /**
+     * Khách có được tự bấm Hủy hay không.
+     * Đơn đã gửi biên lai nhưng nhân viên chưa đối soát thì khách KHÔNG tự hủy được
+     * (tránh trường hợp đã chuyển tiền thật mà đơn bị hủy không hoàn cọc) — liên hệ nhà hàng.
+     */
+    public function canCustomerCancel(): bool
+    {
+        if (!$this->isCancellable()) {
+            return false;
+        }
+
+        return $this->hasDepositHeld() || $this->payment_status === 'unpaid';
+    }
+
+    /** Khách chưa đến mà đã quá hạn giữ bàn => nhân viên có thể bấm "Khách không đến". */
+    public function canMarkNoShow(): bool
+    {
+        return $this->hasDepositHeld() && $this->isNoShowDue();
+    }
+
+    /** Hủy hợp lệ (hoàn 100%) và nhân viên chưa xác nhận đã chuyển khoản hoàn cọc. */
+    public function isAwaitingRefund(): bool
+    {
+        return $this->status === 'cancelled'
+            && $this->cancel_type === self::CANCEL_FREE
+            && $this->refund_status === self::REFUND_PENDING;
+    }
+
+    public function refunder()
+    {
+        return $this->belongsTo(\App\Models\User::class, 'refunded_by');
+    }
+
+    public function scopeForfeited($query)
+    {
+        return $query->where('status', 'cancelled')
+            ->where('refund_status', self::REFUND_FORFEITED);
     }
 
     public static function canTransition(?string $from, string $to): bool
@@ -118,12 +336,20 @@ public static function calcDeposit(int $total): int
     'refund_status',
     'refunded_at',
     'refunded_by',
+    'cancel_type',
+    'cancelled_at',
+    'cancelled_by',
+    'forfeited_at',
 ];  
     protected $casts = [
         'cleanup_started_at' => 'datetime',
         'paid_at' => 'datetime',
         'deposit_paid_at' => 'datetime',
+        'deposit_submitted_at' => 'datetime',
+        'deposit_checked_at' => 'datetime',
         'refunded_at' => 'datetime',
+        'cancelled_at' => 'datetime',
+        'forfeited_at' => 'datetime',
         'reservation_date' => 'date',
         'cart_data' => 'array',
          'chef_statuses'  => 'array',

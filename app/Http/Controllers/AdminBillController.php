@@ -32,10 +32,18 @@ class AdminBillController extends Controller
             ])
             ->sum(\Illuminate\Support\Facades\DB::raw('total_price - COALESCE(discount_amount, 0)'));
 
+        // Doanh thu phạt cọc (hủy muộn / khách không đến) — tách riêng, không lẫn vào doanh thu hóa đơn.
+        $forfeitedToday = (int) Reservation::forfeited()
+            ->whereDate('forfeited_at', today())
+            ->sum('deposit_amount');
+        $forfeitedTotal = (int) Reservation::forfeited()->sum('deposit_amount');
+
         return view('admin.bills.index', compact(
             'bills',
             'todayRevenue',
-            'totalRevenue'
+            'totalRevenue',
+            'forfeitedToday',
+            'forfeitedTotal'
         ));
     }
 

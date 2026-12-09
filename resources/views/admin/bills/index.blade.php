@@ -22,6 +22,16 @@
             <h4>🏦 Tổng doanh thu</h4>
             <p>{{ number_format($totalRevenue ?? 0) }}đ</p>
         </div>
+
+        <div class="stat-box">
+            <h4>🚫 Phạt cọc hôm nay</h4>
+            <p>{{ number_format($forfeitedToday ?? 0) }}đ</p>
+        </div>
+
+        <div class="stat-box">
+            <h4>🚫 Tổng phạt cọc (hủy muộn / no-show)</h4>
+            <p>{{ number_format($forfeitedTotal ?? 0) }}đ</p>
+        </div>
     </div>
 @endif
 
