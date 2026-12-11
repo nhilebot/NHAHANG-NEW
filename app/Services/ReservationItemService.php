@@ -185,6 +185,105 @@ public function addLines(
         });
     }
 
+    /**
+     * Hủy TOÀN BỘ món còn hiệu lực của một đơn đặt bàn bị hủy (hủy hợp lệ, hủy muộn, no-show...).
+     * Chạy trong 1 transaction cùng với phần còn lại của nghiệp vụ hủy:
+     *
+     *  1. Nguyên liệu (xử lý trong InventoryReservationService::cancelPortions qua reduceMenu):
+     *     - món CHƯA gửi bếp: chỉ nhả phần đang giữ (nguyên liệu chưa từng bị trừ kho, không hoàn kho);
+     *     - món ĐÃ gửi bếp nhưng chưa nấu (status pending): hoàn phần đã xuất kho, ghi sổ kho loại "Nhập hoàn";
+     *     - món đã/đang nấu hoặc đã bưng: ghi nhận hao hụt (wasted), KHÔNG cộng trả kho.
+     *  2. Số phần có thể bán (menus.stock): cộng trả đúng số phần đã bị trừ của đơn này và CHƯA bắt đầu chế biến
+     *     (xem restorableMenuStock). Mỗi phần chỉ hoàn một lần vì chỉ tính phần còn hiệu lực,
+     *     và sau khi hủy các phần này có active_quantity = 0.
+     *
+     * @return array{reductions: array<int,int>, restored_stock: array<int,int>}
+     *         reductions = số phần đã hủy theo menu_id; restored_stock = số phần đã cộng lại menus.stock theo menu_id
+     */
+    public function cancelAllForReservation(
+        Reservation $reservation,
+        ?int $userId = null,
+        ?string $reason = null,
+    ): array {
+        return DB::transaction(function () use ($reservation, $userId, $reason) {
+            $res = $this->lock($reservation);
+            $this->importLegacyIfNeeded($res);
+
+            $active = $this->activeQuantities($res);
+            if (empty($active)) {
+                return ['reductions' => [], 'restored_stock' => []];
+            }
+
+            // Phải tính TRƯỚC khi hủy: sau khi hủy, số phần hiệu lực của đơn đều về 0.
+            $restorable = $this->restorableMenuStock($res);
+
+            $wanted = [];
+            foreach (array_keys($active) as $menuId) {
+                $wanted[$menuId] = 0;
+            }
+
+            // canCancelCooked = true: đơn đã bị hủy hợp lệ nên phần đã gửi bếp/đã nấu vẫn phải được đóng lại;
+            // nguyên liệu đã nấu sẽ chỉ ghi hao hụt, không hoàn kho (xem cancelPortions).
+            $result = $this->setQuantities(
+                $res,
+                $wanted,
+                $userId,
+                true,
+                $reason ?: 'Hủy đặt bàn'
+            );
+
+            foreach ($restorable as $menuId => $qty) {
+                if ($qty <= 0) {
+                    continue;
+                }
+                $menu = Menu::whereKey($menuId)->lockForUpdate()->first();
+                if ($menu) {
+                    $menu->increment('stock', $qty);
+                }
+            }
+
+            return [
+                'reductions'     => $result['reductions'],
+                'restored_stock' => array_filter($restorable, fn ($q) => $q > 0),
+            ];
+        });
+    }
+
+    /**
+     * Số phần cần cộng lại menus.stock nếu hủy toàn bộ món còn hiệu lực của đơn: [menu_id => số phần].
+     * Chỉ tính các dòng mà hệ thống ĐÃ THỰC SỰ trừ menus.stock:
+     *  - customer_preorder: CartController trừ stock cùng lúc tạo hóa đơn khi khách gửi cọc.
+     *    => chỉ coi là đã trừ khi đơn có hóa đơn liên kết (đơn còn "chờ cọc", chưa gửi biên lai thì chưa trừ).
+     *  - staff_extra: StaffOrderController luôn trừ stock cho phần gọi thêm.
+     *  - staff_walkin / legacy: luồng hiện tại không trừ menus.stock => không hoàn để tránh cộng thừa.
+     * Ngoài ra chỉ hoàn phần ở trạng thái 'pending' (chưa nấu, kể cả đã gửi bếp). Phần đang nấu/đã xong/đã bưng
+     * đã tiêu hao nguyên liệu (ghi hao hụt, không hoàn kho) nên cũng không cộng lại số phần có thể bán.
+     */
+    private function restorableMenuStock(Reservation $res): array
+    {
+        $hasOrder = Order::where('reservation_id', $res->id)->exists();
+        $out = [];
+
+        $lines = ReservationItem::where('reservation_id', $res->id)->active()->lockForUpdate()->get();
+        foreach ($lines as $line) {
+            if (!$line->menu_id || $line->status !== ReservationItem::STATUS_PENDING) {
+                continue;
+            }
+
+            $stockWasDeducted = match ($line->source) {
+                ReservationItem::SOURCE_CUSTOMER_PREORDER => $hasOrder,
+                ReservationItem::SOURCE_STAFF_EXTRA       => true,
+                default                                   => false,
+            };
+
+            if ($stockWasDeducted) {
+                $out[$line->menu_id] = ($out[$line->menu_id] ?? 0) + $line->active_quantity;
+            }
+        }
+
+        return $out;
+    }
+
     // =====================================================================
     //  B. BẾP
     // =====================================================================

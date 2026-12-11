@@ -315,10 +315,10 @@ class InventoryReservationService
                         // Chưa chế biến: hoàn nguyên liệu về kho.
                         $this->stockService->move(
                             ingredientId: $usage->ingredient_id,
-                            type: StockMovement::TYPE_IN,
+                            type: StockMovement::TYPE_RETURN,
                             signedQty: $remaining,
                             reference: $item,
-                            note: "Hoàn nguyên liệu do hủy món: {$item->menu_name}",
+                            note: "Nhập hoàn do hủy đơn đặt bàn #{$item->reservation_id}: {$item->menu_name}",
                             userId: $userId,
                         );
 

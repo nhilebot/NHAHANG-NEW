@@ -168,6 +168,7 @@ Route::delete('/orders/{id}', [OrderController::class, 'destroy'])->name('orders
         // Khu vực "ĐƠN CHỜ XÁC NHẬN CỌC": làm mới danh sách + ghi nhận "chưa tìm thấy giao dịch"
         Route::get('/reservations/pending-deposits', [ReservationController::class, 'pendingDeposits'])->name('reservations.pendingDeposits');
         Route::post('/reservations/{id}/deposit-not-found', [ReservationController::class, 'markDepositNotFound'])->name('reservations.markDepositNotFound');
+        Route::post('/reservations/{id}/cancel-unreceived-deposit', [ReservationController::class, 'cancelUnreceivedDeposit'])->name('reservations.cancelUnreceivedDeposit');
         Route::post('/reservations/{id}/update-status', [ReservationController::class, 'updateStatus'])->name('reservations.updateStatus');
         Route::post('/reservations/{id}/cancel', [ReservationController::class, 'staffCancel'])->name('reservations.cancel');
         Route::post('/reservations/{id}/no-show', [ReservationController::class, 'markNoShow'])->name('reservations.noShow');
@@ -211,6 +212,7 @@ Route::post(
         // Khu vực "ĐƠN CHỜ XÁC NHẬN CỌC": làm mới danh sách + ghi nhận "chưa tìm thấy giao dịch"
         Route::get('/reservations/pending-deposits', [ReservationController::class, 'pendingDeposits'])->name('reservations.pendingDeposits');
         Route::post('/reservations/{id}/deposit-not-found', [ReservationController::class, 'markDepositNotFound'])->name('reservations.markDepositNotFound');
+        Route::post('/reservations/{id}/cancel-unreceived-deposit', [ReservationController::class, 'cancelUnreceivedDeposit'])->name('reservations.cancelUnreceivedDeposit');
         Route::get('/reservations/create', [ReservationController::class, 'create'])->name('reservations.create');
         Route::post('/reservations/store', [ReservationController::class, 'staffStore'])->name('reservations.store');
         Route::post('/reservations/{id}/update-status', [ReservationController::class, 'updateStatus'])->name('reservations.updateStatus');

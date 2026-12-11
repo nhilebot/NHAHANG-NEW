@@ -9,6 +9,47 @@
     $bookingAt   = $res->bookingAt();
 @endphp
 
+{{-- Đơn đã gửi biên lai nhưng chưa được xác nhận: cho phép nhân viên ghi nhận kết quả đối chiếu ngay tại danh sách đặt bàn. --}}
+@if($res->status === 'pending_deposit' && ($res->payment_status ?? null) === 'deposit_submitted' && method_exists($res, 'isDepositNotFound') && !$res->isDepositNotFound())
+    <div class="cancellation-review-box" style="margin-top:8px">
+        <div class="cancellation-review-title">
+            <i class="fas fa-search-dollar"></i> Đã kiểm tra giao dịch ngân hàng?
+        </div>
+        <div class="reservation-muted">Nếu chưa tìm thấy khoản tiền trong tài khoản nhà hàng, ghi nhận kết quả đối chiếu tại đây. Đơn vẫn được giữ cho đến khi nhân viên quyết định xử lý tiếp.</div>
+        <form action="{{ route($role . '.reservations.markDepositNotFound', $res->id) }}"
+              method="POST"
+              style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center"
+              onsubmit="return confirm('Xác nhận bạn đã kiểm tra tài khoản ngân hàng và hiện chưa tìm thấy giao dịch cho đơn #{{ $res->id }}?')">
+            @csrf
+            <input type="text" name="note" required minlength="3" maxlength="500"
+                   placeholder="Ghi chú đối chiếu (bắt buộc)"
+                   style="flex:1;min-width:180px;padding:8px 10px;border:1px solid #d7dce3;border-radius:7px">
+            <button type="submit" class="btn btn-warning text-dark">
+                <i class="fas fa-magnifying-glass"></i> Ghi nhận chưa thấy giao dịch
+            </button>
+        </form>
+    </div>
+@endif
+
+{{-- Hủy đơn đã gửi biên lai nhưng nhân viên đối chiếu chưa thấy giao dịch. --}}
+@if(method_exists($res, 'isDepositNotFound') && $res->isDepositNotFound())
+    <div class="cancellation-review-box" style="margin-top:8px">
+        <div class="cancellation-review-title">
+            <i class="fas fa-triangle-exclamation"></i> Chưa ghi nhận giao dịch tiền cọc
+        </div>
+        <div class="reservation-muted">Nhân viên đã ghi nhận kết quả đối chiếu chưa tìm thấy giao dịch. Nếu đã kiểm tra đúng tài khoản nhận tiền, có thể hủy đơn mà không hoàn tiền hoặc ghi nhận mất cọc.</div>
+        <form action="{{ route($role . '.reservations.cancelUnreceivedDeposit', $res->id) }}"
+              method="POST"
+              style="margin-top:6px"
+              onsubmit="return confirm('Xác nhận nhà hàng chưa nhận được tiền cọc cho đơn #{{ $res->id }}? Đơn sẽ bị hủy và bàn được giải phóng. Không phát sinh hoàn tiền hoặc mất cọc.')">
+            @csrf
+            <button type="submit" class="btn btn-danger">
+                <i class="fas fa-times-circle"></i> Hủy vì chưa nhận tiền
+            </button>
+        </form>
+    </div>
+@endif
+
 @if($res->isCancellable() && $bookingAt)
     <form action="{{ route($role . '.reservations.cancel', $res->id) }}"
           method="POST"

@@ -51,6 +51,7 @@
                         $receiptUrl   = $receipt ? route('deposit-receipts.show', $receipt->id) : '';
                         $statusUrl    = route($pdvRole . '.reservations.updateStatus', $res->id);
                         $notFoundUrl  = route($pdvRole . '.reservations.markDepositNotFound', $res->id);
+                        $cancelNotReceivedUrl = route($pdvRole . '.reservations.cancelUnreceivedDeposit', $res->id);
                         $notFound     = $res->isDepositNotFound();
                         $timeText     = $res->reservation_time ? substr((string) $res->reservation_time, 0, 5) : '—';
                         $dateText     = $res->reservation_date ? $res->reservation_date->format('d/m/Y') : '—';
@@ -147,6 +148,16 @@
                                         data-transfer="{{ $transferNote }}">
                                     <i class="fas fa-check"></i> Xác nhận đã nhận cọc
                                 </button>
+
+                                @if($notFound)
+                                    <form action="{{ $cancelNotReceivedUrl }}" method="POST"
+                                          onsubmit="return confirm('Bạn đã kiểm tra tài khoản ngân hàng và xác nhận chưa nhận được tiền cho đơn #{{ $res->id }}? Đơn sẽ bị hủy, bàn được giải phóng và không phát sinh hoàn tiền hoặc mất cọc.')">
+                                        @csrf
+                                        <button type="submit" class="pdv-btn pdv-btn-danger-soft">
+                                            <i class="fas fa-times-circle"></i> Hủy vì chưa nhận tiền
+                                        </button>
+                                    </form>
+                                @endif
                             </div>
 
                             {{-- Nội dung chi tiết đơn (được sao chép vào hộp thoại khi bấm "Chi tiết") --}}
@@ -194,14 +205,11 @@
                                     </ul>
                                 @endif
 
-                                <form action="{{ $statusUrl }}" method="POST" class="pdv-cancel-form"
-                                      onsubmit="return confirm('Hủy đặt bàn #{{ $res->id }}? Nếu khách đã chuyển khoản, hãy xử lý hoàn tiền trực tiếp với khách.')">
-                                    @csrf
-                                    <input type="hidden" name="status" value="cancelled">
-                                    <button type="submit" class="pdv-btn pdv-btn-danger-soft">
-                                        <i class="fas fa-times-circle"></i> Hủy đặt bàn này
-                                    </button>
-                                </form>
+                                @if(!$notFound)
+                                    <div class="pdv-muted">
+                                        Muốn hủy đơn này, trước tiên hãy kiểm tra tài khoản ngân hàng và ghi nhận kết quả đối chiếu.
+                                    </div>
+                                @endif
                             </div>
                         </td>
                     </tr>

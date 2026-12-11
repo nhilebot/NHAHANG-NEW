@@ -494,6 +494,36 @@ public function store(Request $request)
     }
 
 /**
+ * Nhân viên hủy đơn đã gửi biên lai sau khi xác nhận giao dịch chưa vào tài khoản.
+ * Chỉ xử lý khi đã ghi nhận kết quả đối chiếu "not_found".
+ */
+public function cancelUnreceivedDeposit(Request $request, $id)
+{
+    try {
+        $reservation = app(\App\Services\ReservationCancellationService::class)
+            ->cancelUnreceivedDeposit(
+                (int) $id,
+                (int) auth()->id(),
+                'Nhân viên xác nhận giao dịch tiền cọc chưa được ghi nhận'
+            );
+    } catch (\DomainException $e) {
+        if ($request->expectsJson()) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        }
+
+        return back()->with('error', $e->getMessage());
+    }
+
+    $message = 'Đã hủy đặt bàn và giải phóng bàn. Nhà hàng chưa nhận được tiền nên không phát sinh hoàn tiền hoặc mất cọc.';
+
+    if ($request->expectsJson()) {
+        return response()->json(['success' => true, 'message' => $message]);
+    }
+
+    return back()->with('success', $message);
+}
+
+/**
  * Khách hủy đặt bàn trên Website (hủy trực tiếp, không cần nhân viên duyệt).
  * Quy tắc hoàn/mất cọc nằm trong ReservationCancellationService (mốc phút lấy từ config/booking.php).
  */
@@ -620,26 +650,12 @@ public function reviewCancellation(Request $request, $id)
 //     );
 // }
 
-           // Hủy toàn bộ món còn hiệu lực và xử lý nguyên liệu tương ứng.
-$itemService = app(\App\Services\ReservationItemService::class);
-
-$activeQuantities = $itemService->activeQuantities($reservation);
-
-if (!empty($activeQuantities)) {
-    $wanted = [];
-
-    foreach ($activeQuantities as $menuId => $quantity) {
-        $wanted[$menuId] = 0;
-    }
-
-    $itemService->setQuantities(
-        $reservation,
-        $wanted,
-        auth()->id(),
-        true,
-        $reservation->cancellation_reason ?: 'Khách được duyệt hủy đặt bàn'
-    );
-}
+           // Hủy toàn bộ món còn hiệu lực: hoàn số phần món (menus.stock) và xử lý nguyên liệu tương ứng.
+app(\App\Services\ReservationItemService::class)->cancelAllForReservation(
+    $reservation,
+    auth()->id(),
+    $reservation->cancellation_reason ?: 'Khách được duyệt hủy đặt bàn'
+);
 
 // Chỉ cập nhật trạng thái hủy sau khi xử lý món thành công.
 $reservation->cancellation_status = 'approved';

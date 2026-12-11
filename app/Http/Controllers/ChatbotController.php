@@ -132,8 +132,16 @@ class ChatbotController extends Controller
             return 'Để đặt bàn, bạn vào trang Đặt bàn, chọn thời gian, số lượng khách và điền thông tin liên hệ. Nếu cần, tôi có thể hướng dẫn từng bước.';
         }
 
-        if (str_contains($normalized, 'gio mo cua') || str_contains($normalized, 'giờ mở cửa') || str_contains($normalized, 'mấy giờ') || str_contains($normalized, 'open')) {
-            return 'Bạn vui lòng xem mục liên hệ hoặc phần thông tin trên trang chủ để kiểm tra giờ mở cửa mới nhất của nhà hàng.';
+        if (str_contains($normalized, 'gio mo cua') || str_contains($normalized, 'giờ mở cửa') || str_contains($normalized, 'giờ hoạt động') || str_contains($normalized, 'gio hoat dong') || str_contains($normalized, 'mấy giờ') || str_contains($normalized, 'open')) {
+            return 'Nhà hàng mở cửa phục vụ từ **06:00 đến 22:00** tất cả các ngày trong tuần (từ Thứ Hai đến Chủ Nhật), bao gồm cả ngày lễ. Rất hân hạnh được đón tiếp quý khách!';
+        }
+
+        if (str_contains($normalized, 'lien he') || str_contains($normalized, 'liên hệ') || str_contains($normalized, 'so dien thoai') || str_contains($normalized, 'số điện thoại') || str_contains($normalized, 'sđt') || str_contains($normalized, 'hotline') || str_contains($normalized, 'dia chi') || str_contains($normalized, 'địa chỉ')) {
+            return "Quý khách có thể liên hệ với nhà hàng qua các kênh sau:\n"
+                 . "* **Hotline / Zalo:** 0901 234 567\n"
+                 . "* **Email:** lienhe@auroragarden.vn\n"
+                 . "* **Fanpage:** fb.com/auroragarden\n"
+                 . "* **Địa chỉ:** 123 Đường Nguyễn Huệ, Quận 1, TP. Hồ Chí Minh";
         }
 
         if (str_contains($normalized, 'lien he') || str_contains($normalized, 'liên hệ') || str_contains($normalized, 'so dien thoai') || str_contains($normalized, 'số điện thoại') || str_contains($normalized, 'dia chi') || str_contains($normalized, 'địa chỉ')) {

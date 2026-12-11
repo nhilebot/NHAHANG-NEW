@@ -60,14 +60,56 @@ class ReservationCancellationService
             // TH1: chưa cọc (PENDING)
             if ($reservation->status === 'pending_deposit' || $reservation->payment_status === 'unpaid') {
                 // Khách đã gửi biên lai nhưng nhân viên chưa đối soát: khách không tự hủy.
-                if ($ownerId !== null && $reservation->payment_status === 'deposit_submitted') {
-                    throw new \DomainException('Bạn đã gửi biên lai chuyển khoản, đang chờ nhân viên đối soát. Vui lòng liên hệ nhà hàng nếu muốn hủy.');
+                if ($reservation->payment_status === 'deposit_submitted') {
+                    if ($ownerId !== null) {
+                        throw new \DomainException('Bạn đã gửi biên lai chuyển khoản, đang chờ nhân viên đối soát. Vui lòng liên hệ nhà hàng nếu muốn hủy.');
+                    }
+
+                    throw new \DomainException('Đơn đã gửi biên lai. Nhân viên cần đối chiếu giao dịch và sử dụng chức năng hủy khi xác nhận chưa nhận được tiền.');
                 }
 
                 return $this->finalize($reservation, Reservation::CANCEL_UNPAID, $actorId, $reason);
             }
 
             throw new \DomainException('Đơn đặt bàn này không đủ điều kiện hủy.');
+        });
+    }
+
+    /**
+     * Nhân viên hủy đơn đã gửi biên lai sau khi đã đối chiếu và xác nhận
+     * giao dịch chưa được ghi nhận. Không hoàn tiền, không mất cọc.
+     */
+    public function cancelUnreceivedDeposit(int $reservationId, int $actorId, ?string $reason = null): Reservation
+    {
+        return DB::transaction(function () use ($reservationId, $actorId, $reason) {
+            $reservation = Reservation::lockForUpdate()->findOrFail($reservationId);
+
+            if (!$reservation->isAwaitingDepositConfirmation()) {
+                throw new \DomainException('Đơn không còn ở trạng thái chờ xác nhận tiền cọc.');
+            }
+
+            if ($reservation->deposit_check_status !== 'not_found') {
+                throw new \DomainException('Vui lòng kiểm tra tài khoản ngân hàng và ghi nhận chưa tìm thấy giao dịch trước khi hủy.');
+            }
+
+            // Dùng chung quy trình giải phóng món, hóa đơn và bàn.
+            // CANCEL_UNPAID không tạo nghiệp vụ hoàn tiền hoặc mất cọc.
+            $cancelled = $this->finalize(
+                $reservation,
+                Reservation::CANCEL_UNPAID,
+                $actorId,
+                $reason ?: 'Nhân viên xác nhận chưa nhận được giao dịch tiền cọc'
+            );
+
+            // Biên lai chỉ là ảnh đối chiếu; giao dịch chưa vào tài khoản nên đơn không được xem là đã thanh toán.
+            $cancelled->payment_status = 'unpaid';
+            $cancelled->refund_status = null;
+            $cancelled->refunded_at = null;
+            $cancelled->refunded_by = null;
+            $cancelled->forfeited_at = null;
+            $cancelled->save();
+
+            return $cancelled;
         });
     }
 
@@ -135,22 +177,11 @@ class ReservationCancellationService
      */
     private function finalize(Reservation $reservation, string $type, ?int $actorId, ?string $reason): Reservation
     {
-        // 1) Hủy món đặt trước + trả nguyên liệu đang giữ (cùng cách luồng hủy cũ đã dùng).
-        $activeQuantities = $this->items->activeQuantities($reservation);
-        if (!empty($activeQuantities)) {
-            $wanted = [];
-            foreach ($activeQuantities as $menuId => $quantity) {
-                $wanted[$menuId] = 0;
-            }
-            $this->items->setQuantities(
-                $reservation,
-                $wanted,
-                $actorId,
-                true,
-                $reason ?: 'Hủy đặt bàn'
-            );
-            $reservation->refresh();
-        }
+        // 1) Hủy món đặt trước: hoàn số phần món (menus.stock) đã giữ + xử lý nguyên liệu
+        //    (nhả phần đang giữ / hoàn phần đã xuất chưa nấu / ghi hao hụt phần đã nấu).
+        //    Hàm này chỉ hoàn phần còn hiệu lực nên gọi lại không bao giờ hoàn trùng.
+        $this->items->cancelAllForReservation($reservation, $actorId, $reason);
+        $reservation->refresh();
 
         // 2) Trạng thái đơn + kết quả cọc.
         $reservation->status       = 'cancelled';
@@ -174,11 +205,9 @@ class ReservationCancellationService
             // Hủy muộn / No-show: giữ 100% cọc => doanh thu phạt cọc.
             $reservation->refund_status = Reservation::REFUND_FORFEITED;
             $reservation->forfeited_at  = now();
-        } elseif ($reservation->payment_status === 'deposit_submitted') {
-            // Nhân viên hủy đơn khách đã gửi biên lai nhưng chưa đối soát: đánh dấu chờ hoàn để không bỏ sót.
-            $reservation->refund_status = Reservation::REFUND_PENDING;
         }
-        // Đơn chưa cọc: không phát sinh giao dịch tiền (refund_status giữ null).
+        // Đơn chưa được xác nhận đã nhận tiền: không phát sinh hoàn tiền hoặc mất cọc.
+        // refund_status giữ nguyên null.
 
         $reservation->save();
 

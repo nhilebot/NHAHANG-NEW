@@ -11,11 +11,13 @@ class StockMovement extends Model
     public const TYPE_IN     = 'in';
     public const TYPE_OUT    = 'out';
     public const TYPE_ADJUST = 'adjust';
+    public const TYPE_RETURN = 'return';   // nhập hoàn: nguyên liệu đã xuất bếp nhưng chưa dùng, thu hồi khi hủy đơn
 
     public const TYPES = [
         self::TYPE_IN     => 'Nhập kho',
         self::TYPE_OUT    => 'Xuất kho',
         self::TYPE_ADJUST => 'Kiểm kê',
+        self::TYPE_RETURN => 'Nhập hoàn (hủy đơn)',
     ];
 
     protected $fillable = [
