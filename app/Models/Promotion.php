@@ -114,4 +114,9 @@ class Promotion extends Model
             ? $this->discount_value . '%'
             : number_format($this->discount_value, 0, ',', '.') . 'đ';
     }
+
+    public function reservations()
+    {
+        return $this->hasMany(Reservation::class);
+    }
 }

@@ -387,7 +387,15 @@ public function promotion()
 }
 public function user()
     {
-        return $this->belongsTo(\App\Models\User::class, 'user_id');
+        // Đơn của khách vãng lai không có tài khoản: trả về User tạm lấy thông tin từ đơn.
+        return $this->belongsTo(\App\Models\User::class, 'user_id')
+            ->withDefault(function ($user, $reservation) {
+                $user->forceFill([
+                    'name'  => $reservation->full_name ?: 'Khách vãng lai',
+                    'email' => $reservation->email,
+                    'phone' => $reservation->phone,
+                ]);
+            });
     }
     public function table()
     {

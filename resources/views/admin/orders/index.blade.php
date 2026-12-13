@@ -83,9 +83,10 @@
 
     {{-- Nút hủy --}}
     @if(in_array($order->status, ['pending','confirmed']))
-    <form action="{{ route('orders.cancel', $order->id) }}" method="POST">
+    <form action="{{ route('admin.orders.update', $order->id) }}" method="POST">
         @csrf
         @method('PUT')
+        <input type="hidden" name="status" value="cancelled">
         <button class="btn btn-sm btn-danger" onclick="return confirm('Bạn chắc chắn muốn hủy đơn này?')">
             Hủy
         </button>

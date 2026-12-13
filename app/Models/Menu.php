@@ -43,4 +43,23 @@ public function category_relation() // Đổi tên hàm ở đây
 {
     return $this->belongsTo(Category::class, 'category_id');
 }
+
+    // category_id => cột chữ `category` mà các trang /seafood, /drinks... đang lọc.
+    public const CATEGORY_SLUGS = [
+        1 => 'seafood',
+        2 => 'special',
+        3 => 'salad',
+        4 => 'dessert',
+        5 => 'drink',
+        6 => 'vietnamese',
+    ];
+
+    protected static function booted(): void
+    {
+        static::saving(function (Menu $menu) {
+            if ($menu->isDirty('category_id') && !$menu->isDirty('category')) {
+                $menu->category = self::CATEGORY_SLUGS[(int) $menu->category_id] ?? null;
+            }
+        });
+    }
 }

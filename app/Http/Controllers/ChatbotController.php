@@ -151,35 +151,6 @@ class ChatbotController extends Controller
         return 'Hiện AI nâng cao chưa được cấu hình trên môi trường này, nhưng tôi vẫn có thể hỗ trợ các câu hỏi cơ bản về thực đơn, đặt bàn, giờ mở cửa và liên hệ.';
     }
 
-    public function testAI()
-    {
-        $apiKey = trim((string) env('GEMINI_API_KEY'));
-
-        if ($apiKey === '') {
-            return response()->json([
-                'error' => 'Thiếu GEMINI_API_KEY trong file .env',
-            ], 500);
-        }
-
-        return response()->json(
-            $this->generateContent($apiKey, [
-                'systemInstruction' => [
-                    'parts' => [
-                        ['text' => 'Bạn là trợ lý AI của nhà hàng. Trả lời ngắn gọn, hữu ích, bằng tiếng Việt.'],
-                    ],
-                ],
-                'contents' => [
-                    [
-                        'role' => 'user',
-                        'parts' => [
-                            ['text' => 'Xin chào'],
-                        ],
-                    ],
-                ],
-            ])
-        );
-    }
-
     public function ask(Request $request)
     {
         $message = trim((string) $request->input('message'));

@@ -26,6 +26,7 @@ class BookingController extends Controller
                 }
 
                 $reservation = new Reservation();
+                $reservation->user_id          = auth()->id(); // null nếu là khách vãng lai
                 $reservation->full_name        = $request->full_name;
                 $reservation->email            = $request->email ?? '';
                 $reservation->phone            = $request->phone;

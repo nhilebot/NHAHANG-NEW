@@ -32,4 +32,9 @@ class Supplier extends Model
               ->orWhere('email', 'like', $kw);
         });
     }
+
+    public function receipts()
+    {
+        return $this->hasMany(StockReceipt::class);
+    }
 }

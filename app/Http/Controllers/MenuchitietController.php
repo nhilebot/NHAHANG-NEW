@@ -121,7 +121,7 @@ $menus->getCollection()->transform(function ($menu) use ($heldByIngredient) {
                     ->findOrFail($id);
                     
         // 2. Lấy 4 món liên quan (Ưu tiên cùng danh mục)
-        $relatedMenus = Menu::where('category', $menu->category)
+        $relatedMenus = Menu::where('category_id', $menu->category_id)
                     ->where('id', '!=', $id) // Bỏ qua món đang xem
                     ->where('status', 1)
                     ->inRandomOrder()

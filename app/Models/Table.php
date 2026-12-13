@@ -33,4 +33,9 @@ class Table extends Model
 
         return $table;
     }
+
+    public function reservations()
+    {
+        return $this->hasMany(Reservation::class);
+    }
 }

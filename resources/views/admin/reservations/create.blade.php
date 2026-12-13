@@ -324,5 +324,27 @@
         else if (action === 'dec') changeQty(id, name, -1);
         else if (action === 'remove') changeQty(id, name, -(adminCart[id] ? adminCart[id].qty : 0));
     });
+
+    // --- Đếm ngược bàn đang dọn ---
+    document.querySelectorAll('.cleaning-wrapper').forEach(function (wrapper) {
+        var id = wrapper.dataset.id;
+        var endAt = Date.now() + Number(wrapper.dataset.left) * 1000;
+
+        function tick() {
+            var left = Math.ceil((endAt - Date.now()) / 1000);
+            if (left > 0) {
+                document.getElementById('timer-' + id).textContent = left;
+                return;
+            }
+            clearInterval(interval);
+            document.getElementById('status-text-' + id).innerHTML = '<small style="color:#D4AF37;">(Sẵn sàng)</small>';
+            var input = document.getElementById('table' + id);
+            if (input) input.disabled = false;
+            var label = document.getElementById('label-' + id);
+            if (label) { label.style.cursor = 'pointer'; label.style.opacity = '1'; }
+        }
+        var interval = setInterval(tick, 1000);
+        tick();
+    });
 </script>
 @endsection

@@ -140,18 +140,4 @@ class AdminController extends Controller
             'chefListToday'
         ));
     }
-
-    public function updateStock(Request $request, Menu $menu)
-    {
-        $request->validate(['stock' => 'required|integer|min:0']);
-        $menu->update(['stock' => $request->stock]);
-        return redirect()->back()->with('success', 'Cập nhật stock thành công.');
-    }
-
-    public function updateOrderStatus(Request $request, Order $order)
-    {
-        $request->validate(['status' => 'required|in:pending,serving,paid']);
-        $order->update(['status' => $request->status]);
-        return redirect()->back()->with('success', 'Cập nhật trạng thái đơn hàng thành công.');
-    }
 }

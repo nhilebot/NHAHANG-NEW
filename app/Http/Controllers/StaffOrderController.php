@@ -82,18 +82,6 @@ public function sendToKitchen($reservationId)
     }
 }
 
-
-    /**
-     * Hiển thị form sửa order
-     */
-    public function edit($reservationId)
-    {
-        $reservation = Reservation::with('table')->findOrFail($reservationId);
-        $menus       = Menu::all();
-
-        return view('staff.order-edit', compact('reservation', 'menus'));
-    }
-
     /**
      * Cập nhật order (Staff sửa món)
      */

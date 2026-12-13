@@ -169,7 +169,7 @@ public function employeeDestroy($id)
     }
     abort_unless(in_array((int) $user->role_id, [Role::STAFF, Role::CHEF], true), 403);
 
-    $roleName = $user->role?->name ?? 'staff';
+    $roleName = array_search((int) $user->role_id, Role::MAP, true) ?: 'staff';
     $user->delete();
 
     return redirect()->route('admin.employees.index', ['role' => $roleName])

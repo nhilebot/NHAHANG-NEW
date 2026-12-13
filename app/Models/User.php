@@ -57,4 +57,32 @@ public function isAdmin()
 {
     return (int) $this->role_id === Role::ADMIN;
 } // Đảm bảo có dấu đóng này
+
+    public function reservations()
+    {
+        return $this->hasMany(Reservation::class);
+    }
+
+    public function carts()
+    {
+        return $this->hasMany(Cart::class);
+    }
+
+    public function comments()
+    {
+        return $this->hasMany(Comment::class);
+    }
+
+    // Giữ cột chữ `role` luôn khớp với `role_id` (nguồn dữ liệu chính).
+    protected static function booted(): void
+    {
+        static::saving(function (User $user) {
+            if ($user->isDirty('role_id')) {
+                $name = array_search((int) $user->role_id, Role::MAP, true);
+                if ($name !== false) {
+                    $user->role = $name;
+                }
+            }
+        });
+    }
 }

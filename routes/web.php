@@ -202,7 +202,7 @@ Route::post(
 
         // Bàn ăn
         Route::get('/tables', [TableController::class, 'index'])->name('tables.index');
-        Route::post('/tables', [TableController::class, 'store'])->name('tables.store');
+        Route::post('/tables', [AdminTableController::class, 'store'])->name('tables.store');
         Route::get('/tables/create', [AdminTableController::class, 'create'])->name('tables.create');
         Route::get('/tables/{table}/edit', [TableController::class, 'edit'])->name('tables.edit');
         Route::put('/tables/{table}', [TableController::class, 'update'])->name('tables.update');

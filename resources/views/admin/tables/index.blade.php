@@ -39,6 +39,13 @@
                             <span class="badge" style="background: #C6F6D5; color: #22543D; padding: 5px 10px; border-radius: 15px; font-size: 12px;">Sẵn sàng</span>
                         @elseif($table->status === 'reserved')
                             <span class="badge" style="background: #DBEAFE; color: #1E40AF; padding: 5px 10px; border-radius: 15px; font-size: 12px;">Đã đặt</span>
+                        @elseif($table->status === 'cleaning')
+                            @php
+                                $secondsLeft = $table->cleanup_started_at
+                                    ? max(0, 60 - \Carbon\Carbon::parse($table->cleanup_started_at)->diffInSeconds(now()))
+                                    : 60;
+                            @endphp
+                            <span class="badge cleaning-countdown" data-left="{{ $secondsLeft }}" style="background: #FEF3C7; color: #92400E; padding: 5px 10px; border-radius: 15px; font-size: 12px;">🧹 Đang dọn (<b>{{ $secondsLeft }}</b>s)</span>
                         @else
                             <span class="badge" style="background: #FEE2E2; color: #742A2A; padding: 5px 10px; border-radius: 15px; font-size: 12px;">Đang phục vụ</span>
                         @endif
@@ -70,4 +77,20 @@
         {{ $tables->links() }}
     </div>
 </div>
+
+<script>
+    // Đếm ngược bàn đang dọn, hết giờ thì tải lại để cập nhật trạng thái
+    document.querySelectorAll('.cleaning-countdown').forEach(function (badge) {
+        var endAt = Date.now() + Number(badge.dataset.left) * 1000;
+        var interval = setInterval(function () {
+            var left = Math.ceil((endAt - Date.now()) / 1000);
+            if (left > 0) {
+                badge.querySelector('b').textContent = left;
+                return;
+            }
+            clearInterval(interval);
+            location.reload();
+        }, 1000);
+    });
+</script>
 @endsection

@@ -406,9 +406,8 @@ public function store(Request $request)
     // Admin truy cập giao diện quản lý riêng: giữ nguyên cách tách đơn cọc.
     $pendingDeposits = $this->awaitingDepositQuery()->get();
 
-    $reservations = $allReservations
-        ->reject(fn (Reservation $r) => $r->isAwaitingDepositConfirmation())
-        ->values();
+    // Đơn chờ xác nhận cọc nằm chung trong bảng (giống trang staff) để admin xem biên lai và xác nhận.
+    $reservations = $allReservations;
 
     if ($user->isAdmin()) {
         return view('admin.reservations.index', compact(
@@ -962,20 +961,12 @@ return redirect()->route($billRoute, $id)
         }
     }
 
-    // -------------------------------------------------------
-    // Các hàm phụ (Staff / Admin tạo đặt bàn trực tiếp)
-    // -------------------------------------------------------
-
-    public function staffCreate()
-    {
-        $menus  = Menu::all();
-        $tables = Table::all();
-        return view('admin.reservations.create', compact('menus', 'tables'));
-    }
-
    
 public function staffStore(Request $request)
 {
+    // Bàn đã dọn đủ 1 phút thì mở lại trước khi kiểm tra
+    Table::releaseExpiredCleaning();
+
     // 1. Kiểm tra xem có phải khách đến trực tiếp (Walk-in) hay không
     $isWalkIn = $request->has('is_walk_in');
 
@@ -1154,110 +1145,6 @@ public function staffStore(Request $request)
 
     return redirect()->route($route)
         ->with('success', 'Đã mở bàn và chuyển Order xuống bếp thành công!');
-}
-
-
-    public function editItems($id)
-    {
-        $reservation = Reservation::findOrFail($id);
-        $menus       = Menu::all();
-        $cartItems   = $reservation->cart_data ?? [];
-
-        return view('staff.reservations.edit-items', compact('reservation', 'menus', 'cartItems'));
-    }
-
-    /**
- * Staff/Admin lưu danh sách món của một đặt bàn (khách đã đến order).
- * - Lưu món vào reservation.cart_data + cập nhật total_price
- * - Món mới được đánh dấu 'pending' để bếp nhận, món cũ giữ nguyên trạng thái bếp
- * - Nếu bấm "Lưu & gửi xuống bếp": chuyển đặt bàn sang 'serving' để bếp thấy
- */
-
-public function updateItems(Request $request, $id)
-{
-    $data = $request->validate([
-        'items' => ['nullable', 'array'],
-        'items.*.id' => ['required', 'integer', 'exists:menus,id'],
-        'items.*.quantity' => ['required', 'integer', 'min:0', 'max:999'],
-        'send_to_kitchen' => ['nullable', 'boolean'],
-    ]);
-
-    try {
-        DB::transaction(function () use ($data, $request, $id) {
-            $reservation = Reservation::lockForUpdate()->findOrFail($id);
-
-            if (!in_array($reservation->status, ['arrived', 'serving'], true)) {
-                throw new \DomainException(
-                    'Chỉ order món được khi khách đã đến bàn.'
-                );
-            }
-
-            $itemService = app(
-                \App\Services\ReservationItemService::class
-            );
-
-            // Lấy toàn bộ số lượng món đang còn hiệu lực.
-            $wanted = [];
-
-            foreach ($itemService->activeQuantities($reservation) as $menuId => $quantity) {
-                $wanted[(int) $menuId] = 0;
-            }
-
-            // Dựng số lượng mong muốn từ form.
-            foreach ($data['items'] ?? [] as $item) {
-                $menuId = (int) $item['id'];
-                $quantity = (int) $item['quantity'];
-
-                $wanted[$menuId] = ($wanted[$menuId] ?? 0) + $quantity;
-
-                if ($wanted[$menuId] > 999) {
-                    throw new \DomainException(
-                        'Số lượng một món không được vượt quá 999 phần.'
-                    );
-                }
-            }
-
-            // Thêm món hoặc giảm món qua service quản lý nguyên liệu.
-            // Nhân viên không được tự hủy phần đã bắt đầu chế biến.
-            $itemService->setQuantities(
-                $reservation,
-                $wanted,
-                auth()->id(),
-                false,
-                'Nhân viên cập nhật order'
-            );
-
-            $reservation->refresh();
-
-            // Chỉ chuyển sang serving khi nhân viên yêu cầu gửi bếp.
-            if (
-                $request->boolean('send_to_kitchen')
-                && $reservation->status === 'arrived'
-                && $reservation->reservationItems()->active()->exists()
-                && Reservation::canTransition('arrived', 'serving')
-            ) {
-                $reservation->status = 'serving';
-                $reservation->save();
-            }
-
-            // Xuất nguyên liệu đã giữ khi thực sự gửi món xuống bếp.
-            // Hàm này chỉ xuất các dòng chưa gửi, tránh xuất kho hai lần.
-            if (
-                $request->boolean('send_to_kitchen')
-                && $reservation->status === 'serving'
-            ) {
-                $itemService->markSentToKitchen($reservation);
-            }
-        });
-    } catch (\DomainException | \InvalidArgumentException $e) {
-        return back()->with('error', $e->getMessage());
-    }
-
-    $route = auth()->user()->isAdmin()
-        ? 'admin.reservations.index'
-        : 'staff.reservations.index';
-
-    return redirect()->route($route)->with('success', 'Đã lưu order.');
 }
 
   public function create()

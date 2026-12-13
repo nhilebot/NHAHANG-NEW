@@ -469,20 +469,6 @@ public function getCart()
             'Đã gửi biên lai. Đơn đặt bàn đang chờ nhân viên xác nhận thanh toán.'
         );
     }
-public function removeItem($id)
-{
-    $userId = auth()->id();
-
-    // Tìm món đó trong giỏ của đúng User này và xóa
-    \App\Models\Cart::where('user_id', $userId)
-                    ->where('menu_id', $id)
-                    ->delete();
-
-    // THÊM DÒNG NÀY: Xóa thêm giỏ hàng trong Session (nếu Nhi có dùng session để hiện badge số lượng)
-    session()->forget('cart');
-    return redirect()->route('order-history') 
-        ->with('success', 'Đơn hàng của bạn đã được gửi đi thành công!');
-}
 
 
 public function history()

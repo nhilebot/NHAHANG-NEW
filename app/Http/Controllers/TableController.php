@@ -19,18 +19,6 @@ class TableController extends Controller
     // 2. Truyền biến $tables sang view của khách hàng
    return view('admin.tables.index', compact('tables'));
 }
-
-    // Thêm hàm create() để lấy dữ liệu chuẩn từ Database
-    public function create()
-    {
-        // Sử dụng ::all() để lấy dữ liệu dưới dạng Danh sách (Collection)
-        // Điều này giúp loại bỏ hoàn toàn lỗi "string given" trong foreach
-        $menus = Menu::all();
-        $tables = Table::all();
-
-        // Trả về đúng đường dẫn file giao diện bạn đang làm
-        return view('admin.tables.create', compact('menus', 'tables'));
-    }
     /**
      * Hiển thị Form chỉnh sửa bàn (Dùng chung cho Admin và Staff)
      */

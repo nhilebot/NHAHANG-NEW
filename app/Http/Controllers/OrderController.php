@@ -118,13 +118,6 @@ public function history()
     return view('admin.orders.show', compact('order'));
 }
 
-    public function updateStatus(Request $request, $id)
-    {
-        $order = Order::findOrFail($id);
-        $order->update(['status' => $request->input('status')]);
-        return redirect()->back()->with('success', 'Đã cập nhật trạng thái!');
-    }
-
     /**
      * Hủy đơn hàng (chỉ khi ở trạng thái pending)
      */
@@ -314,16 +307,6 @@ public function history()
         }
 
         return back()->with('success', 'Bếp đã nấu xong! Staff hãy bưng món ra.');
-    }
-
-    /**
-     * Bếp đánh dấu đơn đã hoàn tất (Served)
-     */
-    public function markAsDone($id)
-    {
-        $reservation = Reservation::findOrFail($id);
-        $reservation->update(['status' => 'served']);
-        return back()->with('success', 'Đã báo hoàn thành!');
     }
     // Danh sách đơn (Admin)
 public function adminIndex()

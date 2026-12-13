@@ -90,4 +90,9 @@ class Ingredient extends Model
 {
     return $this->hasMany(\App\Models\StockMovement::class)->latest('id');
 }
+
+    public function recipeItems()
+    {
+        return $this->hasMany(RecipeItem::class);
+    }
 }

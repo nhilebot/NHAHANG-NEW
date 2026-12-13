@@ -243,6 +243,7 @@
                                         Khách đã gửi thông tin cọc
                                     </div>
                                 @endif
+                                @include('partials.deposit-receipt', ['res' => $res])
                             </td>
 
                             {{-- THAO TÁC NGHIỆP VỤ --}}
