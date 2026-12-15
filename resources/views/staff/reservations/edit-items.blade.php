@@ -190,7 +190,7 @@
 
         {{-- ── FOOTER HÀNH ĐỘNG ── --}}
         <div class="ei-footer">
-            <a href="{{ route('admin.index') }}" class="btn-cancel"> quay lại</a>
+            <a href="{{ \App\Models\Role::homeRoute((int) auth()->user()->role_id) }}" class="btn-cancel">← Quay lại</a>
             <button type="submit" class="btn-save">
                 ✅ Xác nhận lưu và chuyển xuống bếp
             </button>

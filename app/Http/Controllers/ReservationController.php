@@ -886,6 +886,11 @@ public function confirmRefund($id)
 
     $due = max(0, $total - $discount - min((int) ($reservation->deposit_amount ?? 0), $total));
 
+    // Danh sách mã cho dropdown (giống trang Hóa đơn của khách): chỉ hiện khi đơn chưa gắn mã
+    $promoOptions = !$reservation->promotion_id
+        ? app(\App\Services\PromotionService::class)->listActive()
+        : [];
+
     $qrUrl = 'https://img.vietqr.io/image/'
         . config('services.bank.id') . '-' . config('services.bank.account') . '-compact2.png'
         . '?amount=' . $due
@@ -898,6 +903,7 @@ public function confirmRefund($id)
         'qrUrl'    => $qrUrl,
         'promo'    => $promo,
         'discount' => $discount,
+        'promoOptions' => $promoOptions,
     ]);
 }
     public function pay(Request $request, $id)

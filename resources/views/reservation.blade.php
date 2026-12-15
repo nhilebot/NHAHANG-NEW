@@ -458,9 +458,9 @@
                     <div class="cart-item" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; padding-bottom:12px; border-bottom:1px solid #EAEAEA;">
                         <div style="display:flex; align-items:center; gap:15px;">
                             <img src="${getImageUrl(item.image)}" style="width:50px; height:50px; border-radius:6px; object-fit: cover;" alt="${item.name}">
-                            <div>
-                                <span style="font-weight: 600; color: #1A2228; display: block;">${item.name}</span>
-                                <span style="font-size: 13px; color: #D4AF37;">${formatCurrency(item.price)}đ</span>
+                            <div style="display:flex; flex-direction:column; align-items:flex-start; text-align:left;">
+                                <span style="font-weight: 600; color: #1A2228; display: block; text-align:left;">${item.name}</span>
+                                <span style="font-size: 13px; color: #D4AF37; display: block; text-align:left; margin-top:2px;">${formatCurrency(item.price)}đ</span>
                             </div>
                         </div>
                         <div style="display:flex; align-items:center; background: #F7FAFC; border-radius: 20px; padding: 2px 5px; border: 1px solid #E2E8F0;">

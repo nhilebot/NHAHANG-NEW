@@ -260,103 +260,60 @@
                                             @if($res->payment_status === 'deposit_submitted')
                                                 <button type="submit"
                                                         name="status"
-                                                        value="pending"
-                                                        class="btn btn-warning"
-                                                        onclick="return confirm('Xác nhận đã nhận tiền cọc {{ number_format($res->deposit_amount ?? 0, 0, ',', '.') }}đ?')">
-                                                    <i class="fas fa-check"></i>
-                                                    Xác nhận cọc
+                                                        value="confirmed"
+                                                        class="btn btn-warning text-dark"
+                                                        onclick="return confirm('Xác nhận đã nhận cọc {{ number_format($res->deposit_amount ?? 0, 0, ',', '.') }}đ qua {{ $res->payment_method == 'BANK' ? 'chuyển khoản' : 'tại quầy' }}?')">
+                                                    <i class="fas fa-coins"></i>
+                                                    Xác nhận cọc {{ number_format($res->deposit_amount ?? 0, 0, ',', '.') }}đ
                                                 </button>
                                             @else
                                                 <div class="reservation-muted">
                                                     <i class="fas fa-clock"></i>
-                                                    Chờ khách cọc
+                                                    Chờ khách xác nhận chuyển khoản
                                                 </div>
                                             @endif
 
-                                        {{-- 2. DUYỆT ĐẶT BÀN --}}
+                                        {{-- 2. DUYỆT ĐƠN --}}
                                         @elseif($status === 'pending')
-
-                                            <button type="submit"
-                                                    name="status"
-                                                    value="confirmed"
-                                                    class="btn btn-info text-white">
+                                            <button type="submit" name="status" value="confirmed" class="btn btn-info text-white">
                                                 <i class="fas fa-check-circle"></i>
-                                                Duyệt đặt bàn
+                                                Duyệt đơn
                                             </button>
 
-                                        {{-- 3. KHÁCH NHẬN BÀN --}}
+                                        {{-- 3. KHÁCH VÀO BÀN --}}
                                         @elseif($status === 'confirmed')
-
-                                            <button type="submit"
-                                                    name="status"
-                                                    value="arrived"
-                                                    class="btn btn-primary">
+                                            <button type="submit" name="status" value="arrived" class="btn btn-primary">
                                                 <i class="fas fa-chair"></i>
-                                                Khách nhận bàn
+                                                Khách vào bàn
                                             </button>
 
-                                        {{-- 4. BÁO BẾP NẤU --}}
+                                        {{-- 4. BÁO BẾP (đang ẩn) --}}
                                         @elseif($status === 'arrived')
-
-                                            <!-- <button type="submit"
-                                                    name="status"
-                                                    value="serving"
-                                                    class="btn btn-warning">
-                                                <i class="fas fa-fire"></i>
-                                                Báo bếp nấu
+                                            <!-- <button type="submit" name="status" value="serving" class="btn btn-warning">
+                                                <i class="fas fa-fire"></i> Báo bếp nấu
                                             </button> -->
 
-                                        {{-- 5. XÁC NHẬN LÊN MÓN --}}
-                                        @elseif(in_array($status, ['serving', 'ready'], true))
-
-                                            <button type="submit"
-                                                    name="status"
-                                                    value="served"
-                                                    class="btn btn-info text-white">
+                                        {{-- 5. ĐÃ BƯNG MÓN --}}
+                                        @elseif($status === 'ready')
+                                            <button type="submit" name="status" value="served" class="btn btn-primary">
                                                 <i class="fas fa-concierge-bell"></i>
-                                                Xác nhận lên món
+                                                Đã bưng món
                                             </button>
 
                                         {{-- 6. THANH TOÁN --}}
                                         @elseif($status === 'served')
-
-                                            @php
-                                                $payUrl = route($role . '.reservations.pay', $res->id);
-                                            @endphp
-
-                                            <div class="reservation-pay-group">
-                                                <button type="submit"
-                                                        name="payment_method"
-                                                        value="cash"
-                                                        formaction="{{ $payUrl }}"
-                                                        class="btn btn-success"
-                                                        onclick="return confirm('Xác nhận thanh toán bằng tiền mặt?')">
-                                                    <i class="fas fa-money-bill-wave"></i>
-                                                    Tiền mặt
-                                                </button>
-
-                                                <button type="submit"
-                                                        name="payment_method"
-                                                        value="transfer"
-                                                        formaction="{{ $payUrl }}"
-                                                        class="btn btn-dark"
-                                                        onclick="return confirm('Xác nhận thanh toán chuyển khoản?')">
-                                                    <i class="fas fa-credit-card"></i>
-                                                    CK
-                                                </button>
-                                            </div>
-
+                                            <a href="{{ route('staff.reservations.checkout', $res->id) }}"
+                                               class="btn btn-success">
+                                                <i class="fas fa-cash-register"></i>
+                                                Thanh toán
+                                            </a>
                                         @endif
 
-                                        {{-- 7. HOÀN TẤT VÀ DỌN BÀN --}}
+                                        {{-- 7. DỌN BÀN KHI ĐÃ THANH TOÁN --}}
                                         @if($isPaid && !in_array($status, ['completed', 'cancelled'], true))
-                                            <button type="submit"
-                                                    name="status"
-                                                    value="completed"
-                                                    class="btn btn-secondary"
-                                                    onclick="return confirm('Xác nhận hoàn tất và chuyển bàn sang trạng thái dọn dẹp?')">
+                                            <button type="submit" name="status" value="completed" class="btn btn-secondary">
                                                 <i class="fas fa-broom"></i>
-                                                Dọn bàn & hoàn tất
+                                                Xong & Dọn bàn
                                             </button>
                                         @endif
 
@@ -411,6 +368,47 @@
                                         <i class="fas fa-check-circle"></i>
                                         Đã duyệt yêu cầu hủy
                                     </div>
+
+                                    {{-- QUẢN LÝ HOÀN TIỀN CỌC --}}
+                                    @if(($res->refund_status ?? null) === 'pending')
+
+                                        <div class="cancellation-review-box">
+                                            <div class="cancellation-review-title">
+                                                <i class="fas fa-money-bill-wave"></i>
+                                                Tiền cọc đang chờ hoàn
+                                            </div>
+
+                                            <div class="reservation-muted">
+                                                Số tiền cọc:
+                                                <strong>
+                                                    {{ number_format($res->deposit_amount ?? 0, 0, ',', '.') }}đ
+                                                </strong>
+                                            </div>
+
+                                            <form action="{{ route('staff.reservations.confirmRefund', $res->id) }}"
+                                                  method="POST"
+                                                  onsubmit="return confirm('Bạn đã thực sự chuyển khoản hoàn tiền cho khách chưa?')">
+                                                @csrf
+
+                                                <button type="submit" class="btn btn-success">
+                                                    <i class="fas fa-check-circle"></i>
+                                                    Đánh dấu đã hoàn cọc
+                                                </button>
+                                            </form>
+                                        </div>
+
+                                    @elseif(($res->refund_status ?? null) === 'refunded')
+
+                                        <div class="cancellation-result approved">
+                                            <i class="fas fa-check-circle"></i>
+                                            Đã hoàn cọc
+                                            <div class="reservation-muted">
+                                                Thời gian:
+                                                {{ $res->refunded_at?->format('d/m/Y H:i') ?? '—' }}
+                                            </div>
+                                        </div>
+
+                                    @endif
 
                                 @elseif(($res->cancellation_status ?? null) === 'rejected')
 

@@ -69,9 +69,15 @@
                 @else
                     <form method="POST" action="{{ route($pfx . '.reservations.promotion.apply', $res->id) }}" style="display:flex;gap:8px;">
                         @csrf
-                        <input type="text" name="code" placeholder="Nhập mã" maxlength="30" required
-                               style="flex:1;padding:8px 10px;border:1px solid #E2E8F0;border-radius:8px;text-transform:uppercase;">
-                        <button type="submit" style="border:none;background:#D4AF37;color:#fff;font-weight:700;border-radius:8px;padding:8px 14px;cursor:pointer;">Áp dụng</button>
+                        @if(isset($promoOptions))
+                            {{-- Dropdown giống trang Hóa đơn của khách: mã đủ điều kiện chọn được, mã chưa đủ hiện mờ kèm "Đơn cần tối thiểu ..." --}}
+                            <select name="code" id="promo-select" required
+                                    style="flex:1;min-width:0;padding:9px 12px;border:1px solid #E2E8F0;border-radius:8px;background:#fff;"></select>
+                        @else
+                            <input type="text" name="code" placeholder="Nhập mã" maxlength="30" required
+                                   style="flex:1;padding:8px 10px;border:1px solid #E2E8F0;border-radius:8px;text-transform:uppercase;">
+                        @endif
+                        <button type="submit" id="promo-apply-btn" style="border:none;background:#D4AF37;color:#fff;font-weight:700;border-radius:8px;padding:8px 14px;cursor:pointer;">Áp dụng</button>
                     </form>
                 @endif
             </div>
@@ -143,6 +149,54 @@
 @endpush
 
 <script>
+// ==== Dropdown mã khuyến mãi (giống trang Hóa đơn của khách) ====
+// $promoOptions: mỗi phần tử có code, type ('percent' | số tiền), value, min — cùng định dạng controller giỏ hàng truyền cho trang khách.
+const PROMO_LIST  = @json($promoOptions ?? []);
+const ORDER_TOTAL = {{ (int) $res->total_price }};
+
+function promoDiscountOf(p, total) {
+    const d = p.type === 'percent' ? Math.floor(total * p.value / 100) : p.value;
+    return Math.max(0, Math.min(d, total));
+}
+
+function renderPromoOptions(total) {
+    const sel = document.getElementById('promo-select');
+    if (!sel) return;
+    const fmt = n => new Intl.NumberFormat('vi-VN').format(n) + 'đ';
+    const applyBtn = document.getElementById('promo-apply-btn');
+    sel.innerHTML = '';
+
+    const valid = [], invalid = [];
+    PROMO_LIST.forEach(p => ((total > 0 && total >= p.min) ? valid : invalid).push(p));
+
+    const head = document.createElement('option');
+    head.value = '';
+    head.disabled = true;
+    head.selected = true;
+    head.textContent = PROMO_LIST.length ? '— Chọn mã khuyến mãi —' : 'Hiện chưa có mã khuyến mãi';
+    sel.appendChild(head);
+
+    valid.forEach(p => {
+        const o = document.createElement('option');
+        o.value = p.code;
+        o.textContent = p.code + ' — Giảm ' + (p.type === 'percent' ? p.value + '%' : fmt(p.value))
+                      + ' (−' + fmt(promoDiscountOf(p, total)) + ')';
+        sel.appendChild(o);
+    });
+    invalid.forEach(p => {
+        const o = document.createElement('option');
+        o.value = p.code;
+        o.disabled = true;
+        o.textContent = total > 0
+            ? p.code + ' — Đơn cần tối thiểu ' + fmt(p.min) + ' để dùng mã'
+            : p.code + ' — Chưa có món trong đơn';
+        sel.appendChild(o);
+    });
+
+    if (applyBtn) applyBtn.disabled = valid.length === 0;
+}
+document.addEventListener('DOMContentLoaded', () => renderPromoOptions(ORDER_TOTAL));
+
 const money = '{{ number_format($due, 0, ',', '.') }}đ';
 const btn   = document.getElementById('confirmBtn');
 const promoBlocked = {{ !empty($promo['error']) ? 'true' : 'false' }};

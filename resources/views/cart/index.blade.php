@@ -746,7 +746,7 @@ const depositAmount = total > 0 ? Math.round(total * 20 / 100) : TABLE_ONLY_DEPO
                     icon: 'success',
                     title: 'Đã ghi nhận đặt bàn!',
                     text: @json(session('success')),
-                    timer: 1500,
+                    timer: 1000,
                     timerProgressBar: true,
                     confirmButtonColor: '#1A2228'
                 });
