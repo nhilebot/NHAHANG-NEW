@@ -48,7 +48,7 @@
         <thead>
             <tr>
                 <th>Mã</th><th>Chương trình</th><th>Giảm</th><th>Tối thiểu</th>
-                <th>Lượt dùng</th><th>Thời gian</th><th>Trạng thái</th><th></th>
+                <th>Lượt dùng</th><th>Mỗi tài khoản</th><th>Thời gian</th><th>Trạng thái</th><th></th>
             </tr>
         </thead>
         <tbody>
@@ -60,7 +60,11 @@
                     <strong>{{ $p->discount_text }}</strong>
                 </td>
                 <td>{{ $p->min_order_amount ? number_format($p->min_order_amount, 0, ',', '.') . 'đ' : '—' }}</td>
-                <td>{{ $p->used_count }}{{ $p->usage_limit ? ' / ' . $p->usage_limit : ' / ∞' }}</td>
+                <td>
+                    {{ $p->used_count }}{{ $p->usage_limit ? ' / ' . $p->usage_limit : ' / ∞' }}
+                    <br><a href="{{ route('admin.promotions.usages', $p->id) }}" class="pm-sub" style="text-decoration:underline;">Xem ai đã dùng</a>
+                </td>
+                <td>{{ $p->per_user_limit_text }}</td>
                 <td class="pm-sub">
                     {{ $p->starts_at ? $p->starts_at->format('d/m/Y H:i') : 'Ngay' }}<br>
                     → {{ $p->ends_at ? $p->ends_at->format('d/m/Y H:i') : 'Không giới hạn' }}
@@ -82,7 +86,7 @@
                 </td>
             </tr>
         @empty
-            <tr><td colspan="8" style="text-align:center;color:#94a3b8;padding:40px;">Chưa có mã khuyến mãi nào.</td></tr>
+            <tr><td colspan="9" style="text-align:center;color:#94a3b8;padding:40px;">Chưa có mã khuyến mãi nào.</td></tr>
         @endforelse
         </tbody>
     </table>

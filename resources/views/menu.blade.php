@@ -151,6 +151,7 @@
 </div>
 
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script>
 $(document).ready(function() {
     $(document).on('click', '.add-to-cart-btn', function(e) {
@@ -170,17 +171,32 @@ $(document).ready(function() {
             },
             success: function(response) {
                 if (response.success) {
-    // Sửa chữ thành nội dung bạn muốn hiện ra
-    showToast('✓ Đã thêm vào thực đơn!', 'success'); 
-    $('.badge').text(response.cartCount); 
-} else {
-    // Sửa nội dung thông báo lỗi (ví dụ hết hàng)
-    var errorMsg = response.message ? response.message : 'Không thể thêm món!';
-    showToast('✗ ' + errorMsg, 'error');
-}
+                    // Cùng thông báo với trang Chi tiết món ăn
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'Đã thêm vào thực đơn!',
+                        text: response.message,
+                        showConfirmButton: false,
+                        timer: 1500,
+                        iconColor: '#e74c3c'
+                    });
+                    $('.badge').text(response.cartCount);
+                } else {
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'Lỗi',
+                        text: response.message ? response.message : 'Không thể thêm món!',
+                        confirmButtonColor: '#e74c3c'
+                    });
+                }
             },
             error: function() {
-                showToast('Bạn cần đăng nhập để thực hiện!', 'error');
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Thông báo',
+                    text: 'Vui lòng đăng nhập để thực hiện đặt món!',
+                    confirmButtonColor: '#e74c3c'
+                });
             },
             complete: function() {
                 button.prop('disabled', false).html('<i class="fa fa-shopping-cart"></i> Thêm');

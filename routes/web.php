@@ -127,6 +127,7 @@ Route::get('/bills/{id}', [App\Http\Controllers\AdminBillController::class, 'sho
         Route::resource('tables', AdminTableController::class);
         // Quản lý khuyến mãi (mã giảm giá)
         Route::patch('promotions/{promotion}/toggle', [AdminPromotionController::class, 'toggle'])->name('promotions.toggle');
+        Route::get('promotions/{promotion}/usages', [AdminPromotionController::class, 'usages'])->name('promotions.usages');
         Route::resource('promotions', AdminPromotionController::class)->except(['show']);
         // Hiển thị form tạo đơn đặt bàn mới
 Route::get('/reservations/create', [ReservationController::class, 'create'])->name('reservations.create');

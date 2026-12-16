@@ -888,7 +888,7 @@ public function confirmRefund($id)
 
     // Danh sách mã cho dropdown (giống trang Hóa đơn của khách): chỉ hiện khi đơn chưa gắn mã
     $promoOptions = !$reservation->promotion_id
-        ? app(\App\Services\PromotionService::class)->listActive()
+        ? app(\App\Services\PromotionService::class)->listActive($reservation)
         : [];
 
     $qrUrl = 'https://img.vietqr.io/image/'

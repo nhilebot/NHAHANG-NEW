@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\DB;
  *  - Khách  : ở trang giỏ hàng, khi đặt bàn đang chờ cọc.
  *  - Nhân viên/Admin: ở màn hình thanh toán, khi đơn đang phục vụ (chưa thanh toán).
  * Controller này KHÔNG sửa total_price, deposit_amount hay trạng thái đơn.
+ * Quy tắc 1 tài khoản dùng 1 mã 1 lần / 1 đơn chỉ 1 mã nằm trong PromotionService.
  */
 class ReservationPromotionController extends Controller
 {
@@ -52,7 +53,11 @@ class ReservationPromotionController extends Controller
     public function customerRemove()
     {
         if ($reservation = $this->customerReservation()) {
-            $this->promotions->detach($reservation);
+            try {
+                $this->promotions->detach($reservation);
+            } catch (\DomainException $e) {
+                return back()->with('promo_error', $e->getMessage());
+            }
         }
 
         return back()->with('promo_success', 'Đã gỡ mã khuyến mãi.');

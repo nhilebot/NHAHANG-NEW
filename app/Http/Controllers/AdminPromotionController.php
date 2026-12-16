@@ -47,6 +47,7 @@ class AdminPromotionController extends Controller
         return view('admin.promotions.create', ['promotion' => new Promotion([
             'discount_type'    => Promotion::TYPE_PERCENT,
             'min_order_amount' => 0,
+            'per_user_limit'   => 1,
             'is_active'        => true,
         ])]);
     }
@@ -82,6 +83,26 @@ class AdminPromotionController extends Controller
 
         return redirect()->route('admin.promotions.index')
             ->with('success', 'Đã cập nhật mã "' . $promotion->code . '".');
+    }
+
+    /** Ai đã dùng mã này: từng lượt (đơn nào, giảm bao nhiêu) + tổng hợp theo từng khách. */
+    public function usages(Promotion $promotion)
+    {
+        $usages = $promotion->usages()
+            ->with('reservation')
+            ->latest('used_at')
+            ->paginate(15);
+
+        $perCustomer = \Illuminate\Support\Facades\DB::table('promotion_usages as u')
+            ->join('reservations as r', 'r.id', '=', 'u.reservation_id')
+            ->where('u.promotion_id', $promotion->id)
+            ->groupBy('u.customer_key')
+            ->selectRaw('u.customer_key, MAX(r.full_name) AS name, MAX(r.phone) AS phone, COUNT(*) AS times, SUM(u.discount_amount) AS total_discount')
+            ->orderByDesc('times')
+            ->limit(100)
+            ->get();
+
+        return view('admin.promotions.usages', compact('promotion', 'usages', 'perCustomer'));
     }
 
     /** Bật/tắt nhanh */
@@ -125,6 +146,7 @@ class AdminPromotionController extends Controller
                                       Rule::when($request->input('discount_type') === Promotion::TYPE_PERCENT, ['max:100'])],
             'min_order_amount'    => ['nullable', 'integer', 'min:0'],
             'usage_limit'         => ['nullable', 'integer', 'min:1'],
+            'per_user_limit'      => ['required', 'integer', 'min:1', 'max:100'],
             'starts_at'           => ['nullable', 'date'],
             'ends_at'             => ['nullable', 'date', 'after:starts_at'],
         ], [
@@ -132,6 +154,8 @@ class AdminPromotionController extends Controller
             'code.regex'         => 'Mã chỉ gồm chữ cái không dấu, số, dấu - hoặc _.',
             'code.unique'        => 'Mã này đã tồn tại.',
             'name.required'      => 'Vui lòng nhập tên chương trình.',
+            'per_user_limit.required' => 'Vui lòng nhập số lượt tối đa mỗi tài khoản được dùng (tối thiểu 1).',
+            'per_user_limit.min'      => 'Mỗi tài khoản phải được dùng ít nhất 1 lượt.',
             'discount_value.max' => 'Giảm theo % tối đa là 100.',
             'discount_value.min' => 'Giá trị giảm phải lớn hơn 0.',
             'ends_at.after'      => 'Ngày kết thúc phải sau ngày bắt đầu.',
@@ -139,6 +163,7 @@ class AdminPromotionController extends Controller
 
         $data['min_order_amount']    = (int) ($data['min_order_amount'] ?? 0);
         $data['usage_limit']         = $data['usage_limit'] ?? null;
+        $data['per_user_limit']      = (int) $data['per_user_limit'];
         $data['is_active']           = $request->boolean('is_active');
 
         return $data;

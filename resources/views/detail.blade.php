@@ -296,7 +296,6 @@ function addToCart(foodId, forceQty = null) {
                 Swal.fire({
                     icon: 'success',
                     title: 'Đã thêm vào thực đơn!',
-                    text: response.message,
                     showConfirmButton: false,
                     timer: 1500,
                     iconColor: '#e74c3c'

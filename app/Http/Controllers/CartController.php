@@ -168,7 +168,7 @@ $canCheckout = $latestReservation
         $promotionError    = $promoInfo['error'];
         // Danh sách mã để khách chọn (dropdown); trang tự đánh dấu mã nào đủ điều kiện theo tổng tiền món
         $promoOptions = ($latestReservation && !$latestReservation->promotion_id)
-            ? app(\App\Services\PromotionService::class)->listActive()
+            ? app(\App\Services\PromotionService::class)->listActive($latestReservation)
             : [];
 
         // Trả dữ liệu ra view

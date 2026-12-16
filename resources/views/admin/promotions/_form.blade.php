@@ -52,7 +52,18 @@
         <label class="promo-label">Giới hạn tổng lượt dùng</label>
         <input type="number" name="usage_limit" class="promo-input" min="1"
                value="{{ old('usage_limit', $promotion->usage_limit) }}" placeholder="Để trống = không giới hạn">
+        <small class="promo-hint">Tổng số lượt của tất cả khách cộng lại.</small>
     </div>
+</div>
+
+<div class="promo-grid">
+    <div>
+        <label class="promo-label">Số lượt tối đa mỗi tài khoản *</label>
+        <input type="number" name="per_user_limit" class="promo-input" min="1" max="100"
+               value="{{ old('per_user_limit', $promotion->per_user_limit ?? 1) }}" required>
+        <small class="promo-hint">Mặc định 1 = mỗi tài khoản chỉ dùng mã này một lần. Mỗi đơn đặt bàn luôn chỉ áp dụng được một mã.</small>
+    </div>
+    <div></div>
 </div>
 
 <div class="promo-grid">

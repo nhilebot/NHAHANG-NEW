@@ -7,7 +7,10 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * Mã khuyến mãi (mã giảm giá) áp dụng trên TIỀN MÓN ĂN (total_price của đơn/hóa đơn).
- * Đối tượng: tất cả khách hàng (không có ràng buộc theo user).
+ * Quy tắc dùng:
+ *  - Nhiều tài khoản cùng dùng được một mã (miễn còn hiệu lực, còn tổng lượt và đủ điều kiện).
+ *  - Mỗi tài khoản dùng một mã tối đa per_user_limit lần (mặc định 1).
+ *  - Mỗi đơn đặt bàn chỉ chốt tối đa một mã (xem PromotionService / bảng promotion_usages).
  */
 class Promotion extends Model
 {
@@ -19,7 +22,7 @@ class Promotion extends Model
     protected $fillable = [
         'code', 'name', 'description',
         'discount_type', 'discount_value', 'min_order_amount',
-        'usage_limit', 'used_count',
+        'usage_limit', 'used_count', 'per_user_limit',
         'starts_at', 'ends_at', 'is_active',
     ];
 
@@ -28,6 +31,7 @@ class Promotion extends Model
         'min_order_amount'    => 'integer',
         'usage_limit'         => 'integer',
         'used_count'          => 'integer',
+        'per_user_limit'      => 'integer',
         'is_active'           => 'boolean',
         'starts_at'           => 'datetime',
         'ends_at'             => 'datetime',
@@ -118,5 +122,29 @@ class Promotion extends Model
     public function reservations()
     {
         return $this->hasMany(Reservation::class);
+    }
+
+    /** Sổ các lượt dùng đã chốt của mã này. */
+    public function usages()
+    {
+        return $this->hasMany(PromotionUsage::class);
+    }
+
+    /** Số lượt khách (customer_key) này đã dùng mã. */
+    public function usedByCustomer(string $customerKey): int
+    {
+        return $this->usages()->where('customer_key', $customerKey)->count();
+    }
+
+    /** Khách này đã dùng hết số lượt cho phép của mã chưa? */
+    public function customerLimitReached(string $customerKey): bool
+    {
+        return $this->usedByCustomer($customerKey) >= max(1, (int) $this->per_user_limit);
+    }
+
+    /** "1 lần / tài khoản" hoặc "3 lần / tài khoản" */
+    public function getPerUserLimitTextAttribute(): string
+    {
+        return max(1, (int) $this->per_user_limit) . ' lần / tài khoản';
     }
 }

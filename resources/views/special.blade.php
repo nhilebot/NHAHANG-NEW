@@ -54,6 +54,7 @@
 </div>
 
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
 <script>
 $(document).ready(function() {
@@ -70,31 +71,42 @@ $(document).ready(function() {
             headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
             data: { menu_id: foodId, quantity: 1 },
             success: function(response) {
-                showToast('✓ ' + response.message, 'success');
-                if (response.cart_count) {
-                    $('.navbar .badge').text(response.cart_count);
+                if (response.success) {
+                    // Cùng thông báo với trang Chi tiết món ăn
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'Đã thêm vào thực đơn!',
+                        showConfirmButton: false,
+                        timer: 1500,
+                        iconColor: '#e74c3c'
+                    });
+                    if (response.count !== undefined) {
+                        $('.navbar .badge, #cart-count').text(response.count);
+                    }
+                } else {
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'Lỗi',
+                        text: response.message ? response.message : 'Không thể thêm món!',
+                        confirmButtonColor: '#e74c3c'
+                    });
                 }
                 button.prop('disabled', false).html('<i class="fa fa-shopping-cart"></i> Thêm');
             },
             error: function(xhr) {
-                var msg = xhr.status === 401 ? 'Cần đăng nhập!' : 'Lỗi!';
-                showToast('✗ ' + msg, 'error');
+                var serverMsg = xhr.responseJSON && xhr.responseJSON.message ? xhr.responseJSON.message : '';
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Thông báo',
+                    text: xhr.status === 401 || !serverMsg
+                        ? 'Vui lòng đăng nhập để thực hiện đặt món!'
+                        : serverMsg,
+                    confirmButtonColor: '#e74c3c'
+                });
                 button.prop('disabled', false).html('<i class="fa fa-shopping-cart"></i> Thêm');
             }
         });
     });
-
-    function showToast(message, type) {
-        $('.toast-notification').remove();
-        var toastClass = type === 'error' ? 'toast-notification error' : 'toast-notification';
-        var toast = $('<div class="' + toastClass + '">' + message + '</div>');
-        $('body').append(toast);
-        setTimeout(function() { toast.addClass('show'); }, 100);
-        setTimeout(function() {
-            toast.removeClass('show');
-            setTimeout(function() { toast.remove(); }, 300);
-        }, 3000);
-    }
 });
 </script>
 @endsection
