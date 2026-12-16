@@ -780,12 +780,31 @@ public function confirmRefund($id)
                     Table::where('id', $reservation->table_id)->where('status', 'empty')->update(['status' => 'reserved']);
                 }
 
-                if ($oldStatus === 'pending_deposit' && $newStatus === 'confirmed') {
+                
+if ($oldStatus === 'pending_deposit' && $newStatus === 'confirmed') {
     $reservation->payment_status = 'deposit_paid';
     $reservation->deposit_paid_at = now();
     $reservation->deposit_confirmed_by = auth()->id();
+
+    // Ghi nhận giao dịch tiền cọc đã được nhân viên xác nhận.
+    \App\Models\Payment::firstOrCreate(
+        [
+            'reservation_id' => $reservation->id,
+            'payment_type' => 'deposit',
+            'status' => 'completed',
+        ],
+        [
+            'amount' => $reservation->deposit_amount,
+            'payment_method' => 'transfer',
+            'paid_at' => now(),
+            'received_by' => auth()->id(),
+            'notes' => 'Nhân viên đã xác nhận giao dịch tiền cọc.',
+        ]
+    );
+
     $sendDepositMail = true;
 }
+
 
                 $reservation->status = $newStatus;
                 $reservation->save();
@@ -906,53 +925,119 @@ public function confirmRefund($id)
         'promoOptions' => $promoOptions,
     ]);
 }
-    public function pay(Request $request, $id)
-    {
-        $data = $request->validate([
-            'payment_method' => ['required', Rule::in(['cash', 'transfer'])],
-        ]);
+    
+public function pay(Request $request, $id)
+{
+    $data = $request->validate([
+        'payment_method' => ['required', Rule::in(['cash', 'transfer'])],
+    ]);
 
-        try {
-            DB::transaction(function () use ($id, $data) {
-                $reservation = Reservation::lockForUpdate()->findOrFail($id);
+    try {
+        DB::transaction(function () use ($id, $data) {
+            $reservation = Reservation::lockForUpdate()->findOrFail($id);
 
-                if ($reservation->status !== 'served') {
-                    throw new \DomainException('Chỉ thanh toán được khi bàn đã lên món xong (trạng thái "Đã lên món").');
-                }
+            // Không cho thanh toán lại nếu đặt bàn đã có hóa đơn.
+            if (
+                $reservation->payment_status === 'paid' ||
+                \App\Models\Bill::where('reservation_id', $reservation->id)->exists()
+            ) {
+                throw new \DomainException('Đặt bàn này đã được thanh toán và lập hóa đơn.');
+            }
 
-                // Có món gọi thêm sau khi đã lên món mà bếp chưa nấu xong => chưa thanh toán
-                if (app(\App\Services\ReservationItemService::class)->hasUnfinished($reservation)) {
-                    throw new \DomainException('Còn món gọi thêm chưa nấu xong, chưa thể thanh toán.');
-                }
+            if ($reservation->status !== 'served') {
+                throw new \DomainException(
+                    'Chỉ thanh toán được khi bàn đã lên món xong (trạng thái "Đã lên món").'
+                );
+            }
 
-                $total   = (int) $reservation->total_price;
-                $deposit = min((int) ($reservation->deposit_amount ?? 0), $total);
+            if (app(\App\Services\ReservationItemService::class)->hasUnfinished($reservation)) {
+                throw new \DomainException('Còn món gọi thêm chưa nấu xong, chưa thể thanh toán.');
+            }
 
-                // Chốt khuyến mãi (kiểm tra lại mã + tăng lượt dùng) trong cùng transaction với việc thanh toán
-                $discount = app(\App\Services\PromotionService::class)->settle($reservation, $total);
+            $total = (int) $reservation->total_price;
+            $deposit = min((int) ($reservation->deposit_amount ?? 0), $total);
 
-                $reservation->status          = $data['payment_method'] === 'cash' ? 'paid_cash' : 'paid_transfer';
-                $reservation->payment_status  = 'paid';
-                $reservation->discount_amount = $discount;
-                $reservation->paid_amount     = max(0, $total - $discount - $deposit);   // phần còn lại thu tại quầy
-                $reservation->paid_at        = now();
-                $reservation->paid_by        = auth()->id();
-                $reservation->save();
+            $discount = app(\App\Services\PromotionService::class)
+                ->settle($reservation, $total);
 
-                if ($order = $reservation->linkedOrder()) {
-                    $order->update(['status' => 'paid', 'payment_method' => $data['payment_method']]);
-                }
-            });
-        } catch (\DomainException $e) {
-            return back()->with('error', $e->getMessage());
-        }
+            $remaining = max(0, $total - $discount - $deposit);
+            $paidAt = now();
 
-        $billRoute = request()->is('admin/*') ? 'admin.bills.show' : 'staff.bills.show';
+            // Cập nhật trạng thái đặt bàn.
+            $reservation->status = $data['payment_method'] === 'cash'
+                ? 'paid_cash'
+                : 'paid_transfer';
 
-return redirect()->route($billRoute, $id)
-    ->with('success', 'Đã xác nhận thanh toán.')
-    ->with('auto_print', true);
+            $reservation->payment_status = 'paid';
+            $reservation->discount_amount = $discount;
+            $reservation->paid_at = $paidAt;
+            $reservation->save();
+
+            // Tạo hóa đơn: mỗi đặt bàn chỉ có một hóa đơn.
+            $bill = \App\Models\Bill::create([
+                'reservation_id' => $reservation->id,
+                'bill_code' => 'HD' . $paidAt->format('Ymd') . '-'
+                    . str_pad($reservation->id, 6, '0', STR_PAD_LEFT),
+                'subtotal' => $total,
+                'discount_amount' => $discount,
+                'deposit_amount' => $deposit,
+                'total_amount' => max(0, $total - $discount),
+                // Tổng tiền đã thanh toán gồm tiền cọc và tiền thanh toán cuối.
+                'paid_amount' => $deposit + $remaining,
+                'payment_status' => 'paid',
+                'payment_method' => $data['payment_method'],
+                'issued_at' => $paidAt,
+                'created_by' => auth()->id(),
+            ]);
+
+            // Ghi nhận giao dịch thanh toán phần tiền còn lại.
+            if ($remaining > 0) {
+                \App\Models\Payment::create([
+                    'reservation_id' => $reservation->id,
+                    'bill_id' => $bill->id,
+                    'payment_type' => 'final',
+                    'amount' => $remaining,
+                    'payment_method' => $data['payment_method'],
+                    'status' => 'completed',
+                    'paid_at' => $paidAt,
+                    'received_by' => auth()->id(),
+                    'notes' => 'Thanh toán phần tiền còn lại của hóa đơn.',
+                ]);
+            }
+
+            // Liên kết giao dịch tiền cọc đã ghi nhận trước đó với hóa đơn.
+            \App\Models\Payment::where('reservation_id', $reservation->id)
+                ->where('payment_type', 'deposit')
+                ->where('status', 'completed')
+                ->whereNull('bill_id')
+                ->update([
+                    'bill_id' => $bill->id,
+                    'updated_at' => $paidAt,
+                ]);
+
+            // Cập nhật trạng thái đơn hàng liên kết.
+            if ($order = $reservation->linkedOrder()) {
+                $order->update([
+                    'status' => 'paid',
+                    'payment_method' => $data['payment_method'],
+                ]);
+            }
+        });
+    } catch (\DomainException $e) {
+        return back()->with('error', $e->getMessage());
     }
+
+    $bill = \App\Models\Bill::where('reservation_id', $id)->firstOrFail();
+
+$billRoute = request()->is('admin/*')
+    ? 'admin.bills.show'
+    : 'staff.bills.show';
+
+return redirect()->route($billRoute, $bill->id)
+        ->with('success', 'Đã xác nhận thanh toán.')
+        ->with('auto_print', true);
+}
+
 
     /** Trả bàn về trống nếu không còn đơn nào đang hoạt động trên bàn đó. */
     private function releaseTableIfFree(Reservation $reservation): void

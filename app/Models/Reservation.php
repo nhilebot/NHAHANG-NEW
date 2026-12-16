@@ -324,7 +324,6 @@ public static function calcDeposit(int $total): int
     'notes', 
     'cart_data', 
     'total_price', // THÊM DÒNG NÀY (Trong ảnh DB có cột này nhưng Fillable thiếu nên ko lưu được tiền)
-    'reservation_status', 
     'payment_status', 
     'payment_method', 
     'deposit_amount', 
@@ -402,4 +401,13 @@ public function user()
         // 'table_id' là tên cột khóa ngoại trong bảng reservations nối với bảng tables
         return $this->belongsTo(\App\Models\Table::class, 'table_id');
     }
+    public function payments()
+{
+    return $this->hasMany(\App\Models\Payment::class);
+}
+
+public function bill()
+{
+    return $this->hasOne(\App\Models\Bill::class);
+}
 }

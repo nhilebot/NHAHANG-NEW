@@ -16,7 +16,7 @@ class OrderSeeder extends Seeder
             'reservation_time' => '18:00:00',
             'payment_method' => 'transfer',
             'order_status' => 'paid',
-            'reservation_status' => 'serving',
+            'status' => 'paid_transfer',
             
             'items' => [
                 [
@@ -40,7 +40,7 @@ class OrderSeeder extends Seeder
             'reservation_time' => '19:00:00',
             'payment_method' => 'cash',
             'order_status' => 'completed',
-            'reservation_status' => 'completed',
+            'status' => 'completed',
             'items' => [
                 [
                     'name' => 'Mực hấp',
@@ -113,14 +113,11 @@ class OrderSeeder extends Seeder
                         'cart_data' => $cartData,
                         'total_price' => $total,
                         'deposit_amount' => $deposit,
-                        'paid_amount' => $total - $deposit,
                         'paid_at' => $now,
-                        'paid_by' => $staff->id,
                         'deposit_paid_at' => $now->copy()->subHour(),
-                        'reservation_status' => $sample['reservation_status'],
                         'payment_status' => 'paid',
                         'payment_method' => $sample['payment_method'],
-                        'status' => $sample['reservation_status'] === 'completed'
+                        'status' => 'paid_transfer'
                             ? 'completed'
                             : 'paid_transfer',
                         'created_at' => $now,
@@ -145,7 +142,7 @@ class OrderSeeder extends Seeder
                         'reservation_id' => $reservationId,
                         'table_number' => (string) $table->id,
                         'total_price' => $total,
-                        'status' => $sample['order_status'],
+                        'status' => 'completed',
                         'payment_method' => $sample['payment_method'],
                         'name' => $customer->name,
                         'phone' => $customer->phone,

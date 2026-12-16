@@ -1,3 +1,4 @@
+
 @extends('layouts.admin')
 
 @section('page_title', 'Quản lý hóa đơn')
@@ -10,31 +11,29 @@
         <h2>📄 Danh sách hóa đơn</h2>
     </div>
 
-    
-@if(auth()->user()->role_id == 2)
-    <div style="display:flex;flex-wrap:wrap;gap:20px;margin-bottom:20px;">
-        <div class="stat-box">
-            <h4>💰 Doanh thu hôm nay</h4>
-            <p>{{ number_format($todayRevenue ?? 0) }}đ</p>
-        </div>
+    @if(auth()->user()->role_id == 2)
+        <div style="display:flex;flex-wrap:wrap;gap:20px;margin-bottom:20px;">
+            <div class="stat-box">
+                <h4>💰 Doanh thu hôm nay</h4>
+                <p>{{ number_format($todayRevenue ?? 0) }}đ</p>
+            </div>
 
-        <div class="stat-box">
-            <h4>🏦 Tổng doanh thu</h4>
-            <p>{{ number_format($totalRevenue ?? 0) }}đ</p>
-        </div>
+            <div class="stat-box">
+                <h4>🏦 Tổng doanh thu</h4>
+                <p>{{ number_format($totalRevenue ?? 0) }}đ</p>
+            </div>
 
-        <div class="stat-box">
-            <h4>🚫 Phạt cọc hôm nay</h4>
-            <p>{{ number_format($forfeitedToday ?? 0) }}đ</p>
-        </div>
+            <div class="stat-box">
+                <h4>🚫 Phạt cọc hôm nay</h4>
+                <p>{{ number_format($forfeitedToday ?? 0) }}đ</p>
+            </div>
 
-        <div class="stat-box">
-            <h4>🚫 Tổng phạt cọc (hủy muộn / no-show)</h4>
-            <p>{{ number_format($forfeitedTotal ?? 0) }}đ</p>
+            <div class="stat-box">
+                <h4>🚫 Tổng phạt cọc (hủy muộn / no-show)</h4>
+                <p>{{ number_format($forfeitedTotal ?? 0) }}đ</p>
+            </div>
         </div>
-    </div>
-@endif
-
+    @endif
 
     <table class="table">
         <thead>
@@ -51,65 +50,45 @@
 
         <tbody>
             @forelse($bills as $bill)
-            <tr>
-                <td>#{{ $bill->id }}</td>
-                <td>{{ $bill->user->name ?? '---' }}</td>
-                <td>{{ $bill->table->name ?? '---' }}</td>
-                <td>{{ number_format($bill->total_price) }}đ</td>
-               <td>
+                <tr>
+                    <td>{{ $bill->bill_code }}</td>
 
-    @php
-        $statusText = match($bill->status) {
+                    <td>{{ $bill->reservation->user->name ?? '---' }}</td>
 
-            'pending' => 'Chờ xác nhận',
+                    <td>{{ $bill->reservation->table->name ?? '---' }}</td>
 
-            'confirmed' => 'Đã xác nhận',
+                    <td>{{ number_format($bill->total_amount) }}đ</td>
 
-            'arrived' => 'Khách đã đến',
+                    <td>
+                        {{ $bill->payment_status === 'paid'
+                            ? 'Đã thanh toán'
+                            : $bill->payment_status }}
+                    </td>
 
-            'serving' => 'Đang phục vụ',
+                    <td>
+                        {{ optional($bill->issued_at)->format('d/m/Y H:i') ?? '---' }}
+                    </td>
 
-            'served' => 'Đã phục vụ',
-
-            'paid_cash' => 'Đã thanh toán tiền mặt',
-
-            'paid_transfer' => 'Đã chuyển khoản',
-
-            'completed' => 'Hoàn tất',
-
-            'cancelled' => 'Đã hủy',
-
-            'paid' => 'Đã thanh toán',
-
-            default => $bill->status
-        };
-    @endphp
-
-    {{ $statusText }}
-
-</td>
-                <td>{{ $bill->updated_at->format('d/m/Y H:i') }}</td>
-
-                <td>
-                     @if(auth()->user()->role_id == 3)
-    <a href="{{ route('staff.bills.show', $bill->id) }}"
-       class="btn btn-primary btn-sm">
-        Chi tiết
-    </a>
-@else
-    <a href="{{ route('admin.bills.show', $bill->id) }}"
-       class="btn btn-primary btn-sm">
-        Chi tiết
-    </a>
-@endif
-                </td>
-            </tr>
+                    <td>
+                        @if(auth()->user()->role_id == 3)
+                            <a href="{{ route('staff.bills.show', $bill->id) }}"
+                               class="btn btn-primary btn-sm">
+                                Chi tiết
+                            </a>
+                        @else
+                            <a href="{{ route('admin.bills.show', $bill->id) }}"
+                               class="btn btn-primary btn-sm">
+                                Chi tiết
+                            </a>
+                        @endif
+                    </td>
+                </tr>
             @empty
-            <tr>
-                <td colspan="7" style="text-align:center;">
-                    Chưa có hóa đơn
-                </td>
-            </tr>
+                <tr>
+                    <td colspan="7" style="text-align:center;">
+                        Chưa có hóa đơn
+                    </td>
+                </tr>
             @endforelse
         </tbody>
     </table>

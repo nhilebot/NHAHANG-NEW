@@ -4,7 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Reservation;
 use App\Models\Table;
-
+use App\Models\Bill;
+use App\Models\Payment;
 class StaffDashboardController extends Controller
 {
     public function index()
@@ -22,10 +23,12 @@ class StaffDashboardController extends Controller
         ];
 
         // ---- Thu tiền hôm nay (phần thu tại quầy) ----
-        $paidToday = Reservation::whereIn('status', [...Reservation::PAID_STATUSES, 'completed'])
-            ->whereDate('paid_at', today());
-        $revenueToday = (int) (clone $paidToday)->sum('paid_amount');
-        $billsToday   = (clone $paidToday)->count();
+        $revenueToday = (int) Payment::where('payment_type', 'final')
+    ->where('status', 'completed')
+    ->whereDate('paid_at', today())
+    ->sum('amount');
+
+$billsToday = Bill::whereDate('issued_at', today())->count();
 
         // ---- Việc cần làm ----
         $with = ['table'];
