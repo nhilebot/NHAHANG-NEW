@@ -37,5 +37,7 @@ return [
     'id'      => env('BANK_ID', 'MB'),
     'account' => env('BANK_ACCOUNT'),
     'name'    => env('BANK_ACCOUNT_NAME'),
+    'webhook_secret' => env('BANK_WEBHOOK_SECRET', 'aurora-local-secret'),
+    'allow_simulate' => env('BANK_ALLOW_SIMULATE', env('APP_ENV') === 'local'),
 ],
 ];

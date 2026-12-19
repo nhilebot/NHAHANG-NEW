@@ -20,7 +20,7 @@ $depositAmount = \App\Models\Reservation::calcDeposit((int) $total);
     $bankID      = config('services.bank.id');
     $accountNo   = config('services.bank.account');
     $accountName = config('services.bank.name'); 
-    $info = "Đặt cọc bàn " . ($latestReservation->code ?? $latestReservation->id ?? '0');
+    $info = 'COC' . str_pad($latestReservation->id ?? 0, 5, '0', STR_PAD_LEFT);
     $infoEncoded = urlencode($info);
     $nameEncoded = urlencode($accountName);
     $qrUrl = "https://img.vietqr.io/image/{$bankID}-{$accountNo}-compact.png?amount={$depositAmount}&addInfo={$infoEncoded}&accountName={$nameEncoded}";
@@ -315,31 +315,50 @@ $depositAmount = \App\Models\Reservation::calcDeposit((int) $total);
                         <p class="small mb-1">Số tiền cọc cần chuyển: <strong id="qr-deposit-amount" style="color:#c0392b;">{{ number_format($depositAmount, 0, ',', '.') }}đ</strong></p>
                         <p class="small mb-1">Chủ tài khoản: <strong style="color:var(--ft-bg, #111010);">{{ $accountName }}</strong></p>
                         <p class="small mb-0">Nội dung CK: <strong style="color: var(--ct-gold-text, #8a6a28);">{{ $info }}</strong></p>
+                    <div class="bank-info-box">
+    <p class="small mb-1">Số tiền cọc cần chuyển: <strong id="qr-deposit-amount" style="color:#c0392b;">{{ number_format($depositAmount, 0, ',', '.') }}đ</strong></p>
+    <p class="small mb-1">Chủ tài khoản: <strong style="color:var(--ft-bg, #111010);">{{ $accountName }}</strong></p>
+    <p class="small mb-0">Nội dung CK: <strong style="color: var(--ct-gold-text, #8a6a28);">{{ $info }}</strong></p>
+</div>
+<div id="depositAutoPayBox" style="margin-top:12px;padding:10px 12px;border-radius:8px;background:#F0FDF4;border:1px solid #BBF7D0;font-size:13px;">
+    <div id="depositAutoPayStatus" style="color:#166534;font-weight:600;">
+        ⏳ Đang tự động lắng nghe giao dịch đặt cọc ({{ $info }})...
+    </div>
+    @if(config('services.bank.allow_simulate'))
+        <button type="button" id="simulateDepositBtn"
+                style="margin-top:8px;width:100%;border:none;background:#0F766E;color:#fff;font-weight:700;border-radius:8px;padding:9px 12px;cursor:pointer;">
+            ⚡ Giả lập đã nhận tiền cọc {{ number_format($depositAmount, 0, ',', '.') }}đ
+        </button>
+    @endif
+</div>
                     </div>
                 </div>
             </div>
         </div>
 
-        <div class="text-center mt-5">
-                    {{-- ẢNH BIÊN LAI CHUYỂN KHOẢN (bắt buộc để hoàn tất đặt cọc) --}}
+        <details style="margin-top:24px;border:1px dashed #cbd5e1;border-radius:10px;padding:12px 16px;background:#f8fafc;text-align:left;">
+    <summary style="cursor:pointer;font-weight:600;color:#475569;">
+        Đã chuyển khoản nhưng chưa tự động xác nhận? (Gửi biên lai thủ công)
+    </summary>
+    <div class="text-center mt-3">
         <div class="receipt-upload-box">
             <h5>
                 <i class="fas fa-file-invoice-dollar mr-2" style="color: var(--ct-gold-text, #8a6a28);"></i>
-                Tải ảnh biên lai chuyển khoản <span class="text-danger">*</span>
+                Tải ảnh biên lai chuyển khoản
             </h5>
             <p class="small" style="color:#718096;">
-                Sau khi chuyển khoản xong, hãy chụp màn hình giao dịch và tải lên đây.
-                Cần có ảnh biên lai mới hoàn tất được đặt cọc.
+                Chỉ cần dùng khi hệ thống chưa tự động nhận giao dịch hoặc bạn chuyển sai nội dung.
             </p>
             <input type="file" name="receipt" id="receipt-input"
-                   accept="image/jpeg,image/png,image/webp" required>
+                   accept="image/jpeg,image/png,image/webp">
             <img id="receipt-preview" alt="Xem trước biên lai" style="display:none;">
             <div class="small" style="color:#718096;">Ảnh JPG, PNG hoặc WEBP, tối đa 5MB.</div>
         </div>
-            <button type="button" class="btn-checkout" data-toggle="modal" data-target="#billModal">
-                Xác nhận đặt cọc <span id="checkout-deposit-text">{{ number_format($depositAmount, 0, ',', '.') }}</span>đ
-            </button>
-        </div>
+        <button type="button" class="btn-checkout" data-toggle="modal" data-target="#billModal">
+            Gửi biên lai đối soát <span id="checkout-deposit-text">{{ number_format($depositAmount, 0, ',', '.') }}</span>đ
+        </button>
+    </div>
+</details>
     </form>
 
 @elseif($needReservation)
@@ -733,14 +752,9 @@ const depositAmount = total > 0 ? Math.round(total * 20 / 100) : TABLE_ONLY_DEPO
         <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
         <script>
             document.addEventListener('DOMContentLoaded', function () {
-                if (typeof Swal === 'undefined') {
-                    return;
-                }
-
+                if (typeof Swal === 'undefined') return;
                 const fallback = document.getElementById('reservation-success-fallback');
-                if (fallback) {
-                    fallback.remove();
-                }
+                if (fallback) fallback.remove();
 
                 Swal.fire({
                     icon: 'success',
@@ -751,6 +765,84 @@ const depositAmount = total > 0 ? Math.round(total * 20 / 100) : TABLE_ONLY_DEPO
                     confirmButtonColor: '#1A2228'
                 });
             });
+        </script>
+    @endif
+
+    @if($canCheckout && $latestReservation)
+        <script>
+            (function () {
+                const depositStatusUrl = @json(route('cart.depositStatus', $latestReservation->id));
+                const simulateUrl      = @json(route('cart.simulateDeposit', $latestReservation->id));
+                const csrfToken        = @json(csrf_token());
+                let depositPollTimer   = null;
+
+                async function checkDepositStatus() {
+                    try {
+                        const res = await fetch(depositStatusUrl, { headers: { 'Accept': 'application/json' } });
+                        if (!res.ok) return;
+                        const data = await res.json();
+                        if (data.paid) {
+                            if (depositPollTimer) clearInterval(depositPollTimer);
+                            const statusEl = document.getElementById('depositAutoPayStatus');
+                            if (statusEl) {
+                                statusEl.textContent = '✅ Đã tự động nhận tiền cọc! Đang chuyển sang lịch sử đặt bàn...';
+                            }
+
+                            const overlay = document.createElement('div');
+                            overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;z-index:9999;';
+                            overlay.innerHTML = `
+                                <div style="background:#fff;border-radius:14px;padding:28px 32px;text-align:center;max-width:380px;box-shadow:0 20px 50px rgba(0,0,0,0.25);">
+                                    <div style="font-size:48px;margin-bottom:10px;">✅</div>
+                                    <h3 style="margin:0 0 8px;color:#166534;font-size:20px;">Đặt cọc thành công!</h3>
+                                    <p style="margin:0 0 18px;color:#475569;font-size:14px;">Hệ thống đã tự động xác nhận tiền cọc và giữ bàn cho bạn.</p>
+                                    <a href="${data.redirect_url}" style="display:inline-block;background:#16A34A;color:#fff;text-decoration:none;font-weight:700;padding:10px 22px;border-radius:8px;">Xem lịch sử đặt bàn</a>
+                                    <div style="margin-top:10px;font-size:12px;color:#94A3B8;">Tự động chuyển sau 3 giây...</div>
+                                </div>
+                            `;
+                            document.body.appendChild(overlay);
+
+                            setTimeout(() => { window.location.href = data.redirect_url; }, 3000);
+                        }
+                    } catch (e) {
+                        // Bỏ qua lỗi mạng tạm thời
+                    }
+                }
+
+                document.addEventListener('DOMContentLoaded', function () {
+                    checkDepositStatus();
+                    depositPollTimer = setInterval(checkDepositStatus, 3000);
+
+                    const simDepBtn = document.getElementById('simulateDepositBtn');
+                    if (simDepBtn) {
+                        simDepBtn.addEventListener('click', async function () {
+                            simDepBtn.disabled = true;
+                            simDepBtn.textContent = '⏳ Đang gửi tín hiệu giả lập cọc...';
+                            try {
+                                const res = await fetch(simulateUrl, {
+                                    method: 'POST',
+                                    headers: {
+                                        'X-CSRF-TOKEN': csrfToken,
+                                        'Accept': 'application/json',
+                                        'Content-Type': 'application/json',
+                                    },
+                                });
+                                const data = await res.json();
+                                if (!res.ok || !data.success) {
+                                    alert(data.message || 'Không thể giả lập đặt cọc.');
+                                    simDepBtn.disabled = false;
+                                    simDepBtn.textContent = '⚡ Giả lập đã nhận tiền cọc';
+                                    return;
+                                }
+                                checkDepositStatus();
+                            } catch (e) {
+                                alert('Lỗi kết nối khi giả lập đặt cọc.');
+                                simDepBtn.disabled = false;
+                                simDepBtn.textContent = '⚡ Giả lập đã nhận tiền cọc';
+                            }
+                        });
+                    }
+                });
+            })();
         </script>
     @endif
 @endsection

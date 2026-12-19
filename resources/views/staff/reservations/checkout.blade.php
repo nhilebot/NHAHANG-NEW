@@ -130,6 +130,17 @@
                             <div><span>Nội dung</span><b>{{ $transfer }}</b></div>
                         </div>
                         <p class="co-note">Chỉ bấm xác nhận khi đã thấy tiền về tài khoản.</p>
+                        <div id="autoPayBox" style="margin-top:12px;padding:10px 12px;border-radius:8px;background:#F0FDF4;border:1px solid #BBF7D0;font-size:13px;">
+    <div id="autoPayStatus" style="color:#166534;font-weight:600;">
+        ⏳ Đang tự động lắng nghe giao dịch chuyển khoản...
+    </div>
+    @if(config('services.bank.allow_simulate'))
+        <button type="button" id="simulateTransferBtn"
+                style="margin-top:8px;width:100%;border:none;background:#0F766E;color:#fff;font-weight:700;border-radius:8px;padding:9px 12px;cursor:pointer;">
+            ⚡ Giả lập đã nhận chuyển khoản {{ number_format($due, 0, ',', '.') }}đ
+        </button>
+    @endif
+</div>
                     @else
                         <div class="co-qr-err" style="display:block">
                             ⚠️ Chưa cấu hình tài khoản ngân hàng. Thêm <code>BANK_ID</code>, <code>BANK_ACCOUNT</code>,
@@ -201,6 +212,56 @@ const money = '{{ number_format($due, 0, ',', '.') }}đ';
 const btn   = document.getElementById('confirmBtn');
 const promoBlocked = {{ !empty($promo['error']) ? 'true' : 'false' }};
 
+const statusUrl   = '{{ route($pfx . '.reservations.paymentStatus', $res->id) }}';
+const simulateUrl = '{{ route($pfx . '.reservations.simulateTransfer', $res->id) }}';
+const csrfToken   = '{{ csrf_token() }}';
+let pollTimer     = null;
+
+function stopPolling() {
+    if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+    }
+}
+
+function showPaidAndRedirect(billUrl, txCode) {
+    stopPolling();
+    const statusEl = document.getElementById('autoPayStatus');
+    const simBtn   = document.getElementById('simulateTransferBtn');
+    const msg      = 'Đã tự động nhận tiền' + (txCode ? ' (' + txCode + ')' : '') + '!';
+
+    if (statusEl) {
+        statusEl.textContent = '✅ ' + msg + ' Đang mở hóa đơn...';
+    }
+    if (simBtn) simBtn.disabled = true;
+    btn.disabled = true;
+    btn.textContent = '✅ Đã thanh toán tự động';
+
+    // Tạo hộp thông báo nổi giữa màn hình
+    const overlay = document.createElement('div');
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;z-index:9999;';
+    overlay.innerHTML = `
+        <div style="background:#fff;border-radius:14px;padding:28px 32px;text-align:center;max-width:380px;box-shadow:0 20px 50px rgba(0,0,0,0.25);">
+            <div style="font-size:48px;margin-bottom:10px;">✅</div>
+            <h3 style="margin:0 0 8px;color:#166534;font-size:20px;">Thanh toán thành công!</h3>
+            <p style="margin:0 0 18px;color:#475569;font-size:14px;">${msg}</p>
+            <a href="${billUrl || '#'}" style="display:inline-block;background:#16A34A;color:#fff;text-decoration:none;font-weight:700;padding:10px 22px;border-radius:8px;">Xem hóa đơn ngay</a>
+            <div style="margin-top:10px;font-size:12px;color:#94A3B8;">Tự động chuyển sau 3 giây...</div>
+        </div>
+    `;
+    document.body.appendChild(overlay);
+
+    if (billUrl) {
+        setTimeout(() => { window.location.href = billUrl; }, 3000);
+    }
+}
+
+function startPolling() {
+    if (pollTimer) return;
+    checkPaymentStatus();
+    pollTimer = setInterval(checkPaymentStatus, 3000);
+}
+
 document.querySelectorAll('.co-method').forEach(label => {
     label.querySelector('input').addEventListener('change', () => {
         const m = label.dataset.m;
@@ -209,15 +270,66 @@ document.querySelectorAll('.co-method').forEach(label => {
         document.getElementById('panel-cash').classList.toggle('show', m === 'cash');
         document.getElementById('panel-transfer').classList.toggle('show', m === 'transfer');
 
-        btn.disabled = promoBlocked;   // mã khuyến mãi không còn hợp lệ => phải gỡ mã trước
+        btn.disabled = promoBlocked;
         btn.textContent = m === 'transfer'
             ? '✅ Đã nhận chuyển khoản ' + money
             : '✅ Đã thu tiền mặt ' + money;
+
+        if (m === 'transfer' && !promoBlocked) {
+            startPolling();
+        } else {
+            stopPolling();
+        }
     });
 });
 
+const simBtn = document.getElementById('simulateTransferBtn');
+if (simBtn) {
+    simBtn.addEventListener('click', async () => {
+        if (promoBlocked) {
+            alert('Mã khuyến mãi không còn hợp lệ, vui lòng gỡ mã trước.');
+            return;
+        }
+        simBtn.disabled = true;
+        simBtn.textContent = '⏳ Đang gửi tín hiệu Webhook giả lập...';
+        try {
+            const res = await fetch(simulateUrl, {
+                method: 'POST',
+                headers: {
+                    'X-CSRF-TOKEN': csrfToken,
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json',
+                },
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                alert(data.message || 'Không thể mô phỏng thanh toán.');
+                simBtn.disabled = false;
+                simBtn.textContent = '⚡ Giả lập đã nhận chuyển khoản ' + money;
+                return;
+            }
+            showPaidAndRedirect(data.bill_url, data.transaction_code);
+        } catch (e) {
+            alert('Lỗi kết nối khi gọi mô phỏng.');
+            simBtn.disabled = false;
+            simBtn.textContent = '⚡ Giả lập đã nhận chuyển khoản ' + money;
+        }
+    });
+}
 document.getElementById('payForm').addEventListener('submit', e => {
     if (!confirm('Xác nhận đã nhận đủ ' + money + '? Thao tác này không hoàn tác.')) e.preventDefault();
 });
+async function checkPaymentStatus() {
+    try {
+        const res = await fetch(statusUrl, { headers: { 'Accept': 'application/json' } });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.paid && data.bill_url) {
+            showPaidAndRedirect(data.bill_url);
+        }
+    } catch (e) {
+        // Bỏ qua lỗi mạng tạm thời, vòng lặp sau sẽ thử lại
+    }
+}
 </script>
 @endsection

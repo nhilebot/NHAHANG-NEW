@@ -590,4 +590,43 @@ public function history()
             $reservation->save();
         }
     }
+    public function depositStatus($id)
+{
+    $reservation = Reservation::where('user_id', auth()->id())->findOrFail($id);
+    $isPaid = $reservation->payment_status === 'deposit_paid'
+        && in_array($reservation->status, ['confirmed', 'arrived', 'ready', 'served', 'paid_cash', 'paid_transfer', 'completed'], true);
+
+    return response()->json([
+        'paid'           => $isPaid,
+        'payment_status' => $reservation->payment_status,
+        'status'         => $reservation->status,
+        'redirect_url'   => route('orders.history'),
+    ]);
+}
+public function simulateDeposit($id)
+{
+    abort_unless(config('services.bank.allow_simulate'), 403, 'Chế độ mô phỏng đang tắt.');
+
+    $reservation = Reservation::where('user_id', auth()->id())->findOrFail($id);
+    $amount      = (int) $reservation->deposit_amount;
+    $fakeTxCode  = 'SIM-COC-' . now()->format('YmdHis') . '-' . random_int(100, 999);
+    $content     = 'COC' . str_pad($reservation->id, 5, '0', STR_PAD_LEFT);
+
+    try {
+        $result = app(\App\Http\Controllers\PaymentWebhookController::class)->processTransfer(
+            $fakeTxCode,
+            $amount,
+            $content,
+            'Mô phỏng tự động xác nhận tiền cọc (demo đồ án).'
+        );
+    } catch (\DomainException $e) {
+        return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+    }
+
+    return response()->json([
+        'success'          => true,
+        'transaction_code' => $fakeTxCode,
+        'message'          => $result['message'] ?? 'Đã giả lập đặt cọc thành công.',
+    ]);
+}
 }

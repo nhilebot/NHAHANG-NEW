@@ -6,7 +6,8 @@ use App\Http\Controllers\{
     OrderController, TableController, AdminController, AuthController,
     CartController, OtpPasswordController, ProfileController, CommentController,
     AdminCategoryController, AdminMenuController, AdminTableController,
-    AdminUserController, BookingController, StaffOrderController, ChatbotController, AdminBillController, NewsController, AdminPromotionController, ReservationPromotionController
+    AdminUserController, BookingController, StaffOrderController, ChatbotController, AdminBillController, 
+    NewsController, AdminPromotionController, ReservationPromotionController, PaymentWebhookController
 };
 
 // =========================================================
@@ -72,6 +73,8 @@ Route::get('/order-history', [App\Http\Controllers\OrderController::class, 'hist
         Route::get('/history', 'history')->name('history');
         Route::post('/cart/remove/{id}', 'remove')->name('remove'); // Đã chuyển vào trong auth
         Route::post('/cart/update', 'update')->name('update');
+        Route::get('/cart/deposit-status/{id}', 'depositStatus')->name('depositStatus');
+        Route::post('/cart/simulate-deposit/{id}', 'simulateDeposit')->name('simulateDeposit');
     });
 
     // Khuyến mãi: khách gắn/gỡ mã ở giỏ hàng
@@ -104,6 +107,10 @@ Route::post('/reservations/{id}/cancel', [ReservationController::class, 'cancel'
 
     // A. HỆ THỐNG ADMIN — role_id = 2
     Route::middleware('role:admin')->prefix('admin')->name('admin.')->group(function () {
+        Route::get('/reservations/{id}/payment-status', [ReservationController::class, 'paymentStatus'])
+    ->name('reservations.paymentStatus');
+Route::post('/reservations/{id}/simulate-transfer', [ReservationController::class, 'simulateTransfer'])
+    ->name('reservations.simulateTransfer');
         // Quản lý hóa đơn
 Route::get('/bills', [App\Http\Controllers\AdminBillController::class, 'index'])
     ->name('bills.index');
@@ -189,6 +196,10 @@ Route::post(
     //    Admin cũng được vào nhờ logic trong CheckRole
     // =========================================================
    Route::middleware('role:staff')->prefix('staff')->name('staff.')->group(function () {
+    Route::get('/reservations/{id}/payment-status', [ReservationController::class, 'paymentStatus'])
+    ->name('reservations.paymentStatus');
+Route::post('/reservations/{id}/simulate-transfer', [ReservationController::class, 'simulateTransfer'])
+    ->name('reservations.simulateTransfer');
 Route::post(
     '/reservations/{id}/review-cancellation',
     [ReservationController::class, 'reviewCancellation']

@@ -1254,4 +1254,60 @@ public function staffStore(Request $request)
         // 3. Gọi đúng file giao diện của Admin/Staff (file vừa được gắn code đếm ngược)
         return view('admin.reservations.create', compact('tables', 'menus', 'bookedTableIds'));
     }
+    /**
+ * Kiểm tra trạng thái thanh toán hóa đơn cho polling trên trang checkout.
+ */
+public function paymentStatus(Request $request, $id)
+{
+    $reservation = Reservation::findOrFail($id);
+    $bill = \App\Models\Bill::where('reservation_id', $reservation->id)->first();
+    $isPaid = $reservation->payment_status === 'paid' && $bill !== null;
+
+    $billRoute = $request->is('admin/*') ? 'admin.bills.show' : 'staff.bills.show';
+
+    return response()->json([
+        'paid'           => $isPaid,
+        'payment_status' => $reservation->payment_status,
+        'bill_id'        => $bill?->id,
+        'bill_url'       => $isPaid ? route($billRoute, $bill->id) : null,
+    ]);
+}
+
+/**
+ * Mô phỏng giao dịch ngân hàng (chỉ hoạt động khi BANK_ALLOW_SIMULATE=true).
+ */
+public function simulateTransfer(Request $request, $id)
+{
+    abort_unless(config('services.bank.allow_simulate'), 403, 'Chế độ mô phỏng đang tắt.');
+
+    $reservation = Reservation::findOrFail($id);
+    $total   = (int) $reservation->total_price;
+    $deposit = min((int) ($reservation->deposit_amount ?? 0), $total);
+    $promo   = app(\App\Services\PromotionService::class)->summary($reservation, $total);
+    $due     = max(0, $total - (int) $promo['discount'] - $deposit);
+
+    $fakeTxCode = 'SIM-' . now()->format('YmdHis') . '-' . random_int(100, 999);
+    $content    = 'HD' . str_pad($reservation->id, 5, '0', STR_PAD_LEFT);
+
+    try {
+        $result = app(\App\Http\Controllers\PaymentWebhookController::class)->processTransfer(
+            $fakeTxCode,
+            $due,
+            $content,
+            'Mô phỏng tự động xác nhận chuyển khoản (demo đồ án).'
+        );
+    } catch (\DomainException $e) {
+        return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+    }
+
+    $billRoute = $request->is('admin/*') ? 'admin.bills.show' : 'staff.bills.show';
+    $billId = $result['bill_id'] ?? null;
+
+    return response()->json([
+        'success'          => true,
+        'transaction_code' => $fakeTxCode,
+        'message'          => $result['message'],
+        'bill_url'         => $billId ? route($billRoute, $billId) : null,
+    ]);
+}
 }
