@@ -28,27 +28,9 @@
     <a href="{{ route('menu.drinks') }}" class="btn-category">Đồ uống</a>
 </div>
 
-    <div class="menu-grid">
+<div class="menu-grid">
         @foreach($menus as $menu)
-        <div class="menu-card">
-            
-            
-            <div class="img-container">
-                <a href="{{ route('menu.detail', $menu->id) }}">
-                    <img src="{{ asset($menu->image) }}" class="product-img" alt="{{ $menu->name }}">
-                </a>
-            </div>
-
-            <h4 class="product-name">{{ $menu->name }}</h4>
-            <p class="price-text">{{ number_format($menu->price, 0, ',', '.') }} VNĐ</p>
-            
-            <div class="card-buttons">
-                <a href="{{ route('menu.detail', $menu->id) }}" class="btn-action btn-detail-red">Chi Tiết</a>
-                <button class="btn-action btn-add-green add-to-cart-btn" data-food-id="{{ $menu->id }}">
-                    <i class="fa fa-shopping-cart"></i> Thêm
-                </button>
-            </div>
-        </div>
+            @include('partials.menu-card', ['menu' => $menu])
         @endforeach
     </div>
 </div>

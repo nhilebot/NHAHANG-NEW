@@ -77,7 +77,7 @@
                                     </p>
 
                                     <p style="margin:0; color:#695b36; font-size:13px; line-height:1.8;">
-                                        Quý khách vui lòng chuyển khoản tiền cọc theo hướng dẫn của nhà hàng. Nhân viên sẽ kiểm tra khoản thanh toán và gửi email xác nhận đặt bàn chính thức.
+                                        Quý khách vui lòng chuyển khoản tiền cọc theo hướng dẫn của nhà hàng. Hệ thống sẽ tự động xác nhận ngay khi nhận được giao dịch (hoặc nhân viên sẽ đối soát hỗ trợ nếu cần) và gửi email xác nhận đặt bàn chính thức.
                                     </p>
                                 </td>
                             </tr>

@@ -18,12 +18,14 @@ class AdminTableController extends Controller
         return view('admin.tables.index', compact('tables'));
     }
 
-    public function create()
-    {
-        $tables = Table::all();
-        $menus  = \App\Models\Menu::all();
-        return view('admin.tables.create', compact('tables', 'menus'));
-    }
+public function create()
+{
+    return redirect()->route(
+        auth()->user()->isAdmin()
+            ? 'admin.reservations.create'
+            : 'staff.reservations.create'
+    );
+}
 
     public function store(Request $request)
     {

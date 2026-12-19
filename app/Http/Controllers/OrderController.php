@@ -15,7 +15,7 @@ use Illuminate\Validation\Rule;
 
 class OrderController extends Controller
 {
-    private const ORDER_CONFIRMATION_EMAIL_ENABLED = false; // true để bật gửi email xác nhận đơn hàng cho khách, false để tắt
+    private const ORDER_CONFIRMATION_EMAIL_ENABLED = true; // true để bật gửi email xác nhận đơn hàng cho khách, false để tắt
 
     /**
      * Khách đặt hàng online (không qua đặt bàn)

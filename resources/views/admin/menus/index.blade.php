@@ -24,12 +24,17 @@
                     <th>Tên món ăn</th>
                     <th>Giá bán</th>
                     <th class="text-center">Hình ảnh</th>
+                    <th class="text-center">Tồn kho</th>
                     <th class="text-center">Trạng thái</th>
                     <th class="text-center">Tùy chọn</th>
                 </tr>
             </thead>
             <tbody>
                 @forelse($menus as $index => $menu)
+                    @php
+                        $available = (int) ($menu->available_quantity ?? 0);
+                        $isSoldOut = $available <= 0;
+                    @endphp
                     <tr>
                         <td class="text-center text-muted font-weight-bold">
                             {{ ($menus->currentPage() - 1) * $menus->perPage() + $loop->iteration }}
@@ -54,14 +59,22 @@
                             <img src="{{ $imageUrl }}" class="img-food" onerror="this.src='{{ asset('images/default.jpg') }}'">
                         </td>
 
+                        <td class="text-center">
+                            @if($isSoldOut)
+                                <span class="badge-status" style="background:#FED7D7;color:#C53030;font-weight:700;">TẠM HẾT MÓN</span>
+                            @else
+                                <span class="badge-status" style="background:#C6F6D5;color:#22543D;font-weight:600;">Còn {{ $available }} phần</span>
+                            @endif
+                        </td>
+
                         {{-- ✅ Kiểm tra đúng status --}}
-<td class="text-center">
-    @if($menu->status == 1)
-        <span class="badge-status" style="background:#E6FFFA;color:#2C7A7B;">✅ Đang bán</span>
-    @else
-        <span class="badge-status" style="background:#F7FAFC;color:#A0AEC0;">⏸ Ngừng bán</span>
-    @endif
-</td>
+                        <td class="text-center">
+                            @if($menu->status == 1)
+                                <span class="badge-status" style="background:#E6FFFA;color:#2C7A7B;">✅ Đang bán</span>
+                            @else
+                                <span class="badge-status" style="background:#F7FAFC;color:#A0AEC0;">⏸ Ngừng bán</span>
+                            @endif
+                        </td>
 
                         <td class="text-center">
                             <div class="dropdown-action">
@@ -82,7 +95,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="7" class="text-center py-5 text-muted">Chưa có dữ liệu món ăn.</td></tr>
+                    <tr><td colspan="8" class="text-center py-5 text-muted">Chưa có dữ liệu món ăn.</td></tr>
                 @endforelse
             </tbody>
         </table>

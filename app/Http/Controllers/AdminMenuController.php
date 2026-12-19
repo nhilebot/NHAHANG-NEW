@@ -12,16 +12,14 @@ class AdminMenuController extends Controller
 
     public function index(Request $request)
     {
-        // 1. Khởi tạo query với relation
-        $query = Menu::with('category_relation');
+        // 1. Khởi tạo query kèm relation nguyên liệu
+        $query = Menu::with(['category_relation', 'recipe.items.ingredient']);
 
         // 2. Kiểm tra nếu có từ khóa tìm kiếm
         if ($request->has('search') && $request->search != '') {
             $keyword = $request->search;
-            
-            // Sử dụng closure (hàm ẩn danh) để nhóm điều kiện tìm kiếm bằng ( )
-            // Tránh việc orWhere làm hỏng các điều kiện lọc khác (nếu có sau này)
-            $query->where(function($q) use ($keyword) {
+
+            $query->where(function ($q) use ($keyword) {
                 $q->where('name', 'LIKE', '%' . $keyword . '%')
                   ->orWhere('description', 'LIKE', '%' . $keyword . '%');
             });
@@ -32,8 +30,11 @@ class AdminMenuController extends Controller
                        ->orderBy('name', 'asc')
                        ->paginate(10);
 
-        // 4. Giữ lại tham số tìm kiếm trên URL khi người dùng bấm sang trang 2, 3...
+        // 4. Giữ lại tham số tìm kiếm trên URL khi chuyển trang
         $menus->appends($request->all());
+
+        // 5. Gắn số phần còn lại thực tế (available_quantity) và is_sold_out
+        app(\App\Services\MenuAvailabilityService::class)->attachAvailability($menus->getCollection());
 
         return view('admin.menus.index', compact('menus'));
     }

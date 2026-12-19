@@ -595,7 +595,7 @@ public function depositStatus($id)
     $userId = auth()->id();
     $reservation = Reservation::where('user_id', $userId)->findOrFail($id);
 
-    $timeoutMinutes = (int) config('booking.deposit_timeout_minutes', 1); // 30 phút đặt cọc
+    $timeoutMinutes = (int) config('booking.deposit_timeout_minutes', 30); // 30 phút đặt cọc
     $isExpired = false;
 
     if (

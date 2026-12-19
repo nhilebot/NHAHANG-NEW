@@ -65,7 +65,7 @@ $remaining = max(0, $total - $deposit);
                         </h2>
 
                         <p style="margin:0 0 18px; color:#555555; font-size:14px; line-height:1.8;">
-                            Tin vui dành cho quý khách! Nhân viên Aurora Garden đã xác minh khoản tiền cọc thành công.
+                            Tin vui dành cho quý khách! Aurora Garden đã ghi nhận khoản tiền cọc thành công.
                             <strong style="color:#277447;">
                                 Yêu cầu đặt bàn của quý khách đã được xác nhận chính thức.
                             </strong>

@@ -167,20 +167,38 @@
             <div class="modal-body" style="background: #FAFAFA; max-height: 60vh; overflow-y: auto; padding: 20px;">
                 <div class="menu-grid-admin" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px;">
                     @foreach($menus as $menu)
-                    <div class="food-card-admin" data-id="{{ $menu->id }}" data-name="{{ $menu->name }}">
-                        <img src="{{ asset($menu->image) }}" alt="{{ $menu->name }}"
-                             onerror="this.src='https://via.placeholder.com/200x130'">
+                    @php
+                        $available = (int) ($menu->available_quantity ?? $menu->stock ?? 0);
+                        $isOutOfStock = $available <= 0;
+                    @endphp
+                    <div class="food-card-admin {{ $isOutOfStock ? 'is-sold-out' : '' }}"
+                         data-id="{{ $menu->id }}"
+                         data-name="{{ $menu->name }}"
+                         data-max="{{ $available }}">
+                        <div class="food-img-wrap">
+                            @if($isOutOfStock)
+                                <div class="sold-out-badge">TẠM HẾT MÓN</div>
+                            @endif
+                            <img src="{{ asset($menu->image) }}" alt="{{ $menu->name }}"
+                                 onerror="this.src='https://via.placeholder.com/200x130'">
+                        </div>
                         <div class="food-info">
                             <div class="food-name">{{ $menu->name }}</div>
                             <div class="food-price">{{ number_format($menu->price) }}đ</div>
 
-                            <button type="button" class="btn-add-item" data-action="inc">+ Thêm món</button>
+                            @if($isOutOfStock)
+                                <div class="food-stock-note" style="color:#e74c3c;">Hết nguyên liệu / tồn kho</div>
+                                <button type="button" class="btn-add-item" disabled>TẠM HẾT MÓN</button>
+                            @else
+                                <div class="food-stock-note">Còn tối đa {{ $available }} phần</div>
+                                <button type="button" class="btn-add-item" data-action="inc">+ Thêm món</button>
 
-                            <div class="qty-stepper" style="display: none;">
-                                <button type="button" class="qty-btn" data-action="dec">−</button>
-                                <span class="qty-value">0</span>
-                                <button type="button" class="qty-btn" data-action="inc">+</button>
-                            </div>
+                                <div class="qty-stepper" style="display: none;">
+                                    <button type="button" class="qty-btn" data-action="dec">−</button>
+                                    <span class="qty-value">0</span>
+                                    <button type="button" class="qty-btn" data-action="inc">+</button>
+                                </div>
+                            @endif
                         </div>
                     </div>
                     @endforeach
@@ -220,15 +238,22 @@
         div.textContent = str;
         return div.innerHTML;
     }
-
-    function changeQty(id, name, delta) {
+function changeQty(id, name, delta, maxQty) {
         var item = adminCart[id];
+        var limit = Number(maxQty ?? (item ? item.max : 0));
         var newQty = (item ? item.qty : 0) + delta;
+
+        if (delta > 0 && newQty > limit) {
+            showToast(limit <= 0
+                ? '⚠️ Món ' + name + ' đã tạm hết!'
+                : '⚠️ ' + name + ' chỉ còn tối đa ' + limit + ' phần.');
+            return;
+        }
 
         if (newQty <= 0) {
             delete adminCart[id];
         } else {
-            adminCart[id] = { name: name, qty: newQty };
+            adminCart[id] = { name: name, qty: newQty, max: limit };
         }
 
         syncModalCards();
@@ -236,40 +261,7 @@
 
         if (delta > 0) showToast('✔️ ' + name + ' (x' + newQty + ')');
     }
-
-    function showToast(msg) {
-        var toast = document.getElementById('toast-msg');
-        if (!toast) return;
-        toast.innerText = msg;
-        toast.style.display = 'block';
-        clearTimeout(window._toastTimer);
-        window._toastTimer = setTimeout(function () { toast.style.display = 'none'; }, 1000);
-    }
-
-    // Cập nhật giao diện các thẻ món trong modal
-    function syncModalCards() {
-        document.querySelectorAll('.food-card-admin').forEach(function (card) {
-            var id = card.dataset.id;
-            var item = adminCart[id];
-            var addBtn = card.querySelector('.btn-add-item');
-            var stepper = card.querySelector('.qty-stepper');
-            var qtyEl = card.querySelector('.qty-value');
-
-            if (item) {
-                addBtn.style.display = 'none';
-                stepper.style.display = 'inline-flex';
-                qtyEl.textContent = item.qty;
-                card.classList.add('is-selected');
-            } else {
-                addBtn.style.display = '';
-                stepper.style.display = 'none';
-                card.classList.remove('is-selected');
-            }
-        });
-    }
-
-    // Hiển thị giỏ dưới form + tạo input ẩn gửi lên server
-    function renderAdminCart() {
+function renderAdminCart() {
         var display = document.getElementById('admin-cart-display');
         var list = document.getElementById('cart-items-list');
         var hidden = document.getElementById('hidden-food-inputs');
@@ -290,7 +282,7 @@
         list.innerHTML = ids.map(function (id) {
             var f = adminCart[id];
             total += f.qty;
-            return '<div class="cart-row" data-id="' + id + '" data-name="' + escapeHtml(f.name) + '">' +
+            return '<div class="cart-row" data-id="' + id + '" data-name="' + escapeHtml(f.name) + '" data-max="' + f.max + '">' +
                        '<span class="cart-name">' + escapeHtml(f.name) + '</span>' +
                        '<div class="qty-stepper">' +
                            '<button type="button" class="qty-btn" data-action="dec">−</button>' +
@@ -308,22 +300,55 @@
         totalEl.textContent = total;
     }
 
-    // Một handler chung cho cả modal và giỏ hàng (event delegation)
     document.addEventListener('click', function (e) {
         var btn = e.target.closest('[data-action]');
-        if (!btn) return;
+        if (!btn || btn.disabled) return;
 
         var holder = btn.closest('.food-card-admin, .cart-row');
         if (!holder) return;
 
         var id = holder.dataset.id;
         var name = holder.dataset.name;
+        var max = holder.dataset.max;
         var action = btn.dataset.action;
 
-        if (action === 'inc') changeQty(id, name, 1);
-        else if (action === 'dec') changeQty(id, name, -1);
-        else if (action === 'remove') changeQty(id, name, -(adminCart[id] ? adminCart[id].qty : 0));
+        if (action === 'inc') changeQty(id, name, 1, max);
+        else if (action === 'dec') changeQty(id, name, -1, max);
+        else if (action === 'remove') changeQty(id, name, -(adminCart[id] ? adminCart[id].qty : 0), max);
     });
+function showToast(msg) {
+        var toast = document.getElementById('toast-msg');
+        if (!toast) return;
+        toast.innerText = msg;
+        toast.style.display = 'block';
+        clearTimeout(window._toastTimer);
+        window._toastTimer = setTimeout(function () { toast.style.display = 'none'; }, 1000);
+    }
+
+    function syncModalCards() {
+        document.querySelectorAll('.food-card-admin').forEach(function (card) {
+            var id = card.dataset.id;
+            var item = adminCart[id];
+            var addBtn = card.querySelector('.btn-add-item');
+            var stepper = card.querySelector('.qty-stepper');
+            var qtyEl = card.querySelector('.qty-value');
+            if (!addBtn || !stepper || !qtyEl) return;
+
+            if (item) {
+                addBtn.style.display = 'none';
+                stepper.style.display = 'inline-flex';
+                qtyEl.textContent = item.qty;
+                card.classList.add('is-selected');
+            } else {
+                addBtn.style.display = '';
+                stepper.style.display = 'none';
+                card.classList.remove('is-selected');
+            }
+        });
+    }
+
+
+    
 
     // --- Đếm ngược bàn đang dọn ---
     document.querySelectorAll('.cleaning-wrapper').forEach(function (wrapper) {

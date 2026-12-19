@@ -218,3 +218,16 @@
     font-size: 16px; font-weight: 700; cursor: pointer; padding: 4px 8px;
 }
 .cart-total { margin-top: 12px; text-align: right; font-weight: 700; color: #1A2228; }
+/* ===== Trạng thái tạm hết món ===== */
+    .food-card-admin.is-sold-out { opacity: .75; }
+    .food-card-admin .food-img-wrap { position: relative; }
+    .food-card-admin.is-sold-out img { filter: grayscale(100%); }
+    .sold-out-badge {
+        position: absolute; top: 50%; left: 50%;
+        transform: translate(-50%, -50%); z-index: 5;
+        background: rgba(231, 76, 60, 0.92); color: #fff;
+        padding: 5px 10px; border-radius: 4px;
+        font-weight: 700; font-size: 12px; width: 82%; text-align: center;
+    }
+    .food-stock-note { font-size: 12px; color: #198754; margin-bottom: 8px; }
+    .btn-add-item:disabled { background: #ccc; color: #666; cursor: not-allowed; }

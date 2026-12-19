@@ -15,10 +15,10 @@ use App\Models\OrderItem;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-use App\Models\ReservationItemIngredient;
+
 class ReservationController extends Controller
 {
-    private const RESERVATION_EMAILS_ENABLED = false; // true để bật gửi email xác nhận đặt bàn cho khách, false để tắt
+    private const RESERVATION_EMAILS_ENABLED = true; // true để bật gửi email xác nhận đặt bàn cho khách, false để tắt
 
     public function __construct()
     {
@@ -34,25 +34,8 @@ class ReservationController extends Controller
         Table::releaseExpiredCleaning();
 
 $menus = Menu::with('recipe.items.ingredient')->get();
-
-$ingredientIds = $menus
-    ->flatMap(fn ($menu) => $menu->recipe?->items->pluck('ingredient_id') ?? collect())
-    ->unique()
-    ->values();
-
-$heldByIngredient = $ingredientIds->isEmpty()
-    ? collect()
-    : ReservationItemIngredient::query()
-        ->selectRaw('ingredient_id, SUM(held_quantity) as total_held')
-        ->whereIn('ingredient_id', $ingredientIds)
-        ->groupBy('ingredient_id')
-        ->pluck('total_held', 'ingredient_id');
-
-$menus = $menus->map(function ($menu) use ($heldByIngredient) {
-    $menu->available_quantity = $this->calculateAvailableQuantity($menu, $heldByIngredient);
-    $menu->is_sold_out = $menu->available_quantity <= 0;
-    return $menu;
-})->values();
+        app(\App\Services\MenuAvailabilityService::class)->attachAvailability($menus);
+        $menus = $menus->values();
         $tables = Table::all();
         $editingReservation = null;
 
@@ -275,16 +258,7 @@ $isUpdate = (bool) ($data['is_update'] ?? false);
 $quantity = (int) $data['quantity'];
 $newQuantity = $isUpdate ? $quantity : (int) ($item->quantity ?? 0) + 1;
 
-$ingredientIds = $menu->recipe?->items->pluck('ingredient_id')->unique()->values() ?? collect();
-$heldByIngredient = $ingredientIds->isEmpty()
-    ? collect()
-    : ReservationItemIngredient::query()
-        ->selectRaw('ingredient_id, SUM(held_quantity) as total_held')
-        ->whereIn('ingredient_id', $ingredientIds)
-        ->groupBy('ingredient_id')
-        ->pluck('total_held', 'ingredient_id');
-
-$maxStock = $this->calculateAvailableQuantity($menu, $heldByIngredient);
+$maxStock = app(\App\Services\MenuAvailabilityService::class)->getAvailableQuantity($menu);
 if ($newQuantity > $maxStock) {
     throw new \DomainException(
         $maxStock <= 0
@@ -888,20 +862,10 @@ if ($oldStatus === 'pending_deposit' && $newStatus === 'confirmed') {
         }
 
         // Gửi mail SAU khi đã lưu thành công (không để lỗi SMTP làm hỏng giao dịch)
-        if (self::RESERVATION_EMAILS_ENABLED && $sendDepositMail && $reservation->email) {
-            try {
-                Mail::to($reservation->email)->send(new BookingConfirmation($reservation->load('table')));
-            } catch (\Throwable $e) {
-                \Log::error('Booking confirmation email failed.', [
-                    'reservation_id' => $reservation->id,
-                    'exception' => $e,
-                ]);
-            }
-        } elseif (self::RESERVATION_EMAILS_ENABLED && $sendDepositMail) {
-            \Log::warning('Booking confirmation email skipped because the reservation has no email address.', [
-                'reservation_id' => $reservation->id,
-            ]);
-        }
+        // Gửi mail SAU khi đã lưu thành công (không để lỗi SMTP làm hỏng giao dịch)
+        if ($sendDepositMail) {
+    \App\Services\ReservationMailer::sendConfirmedEmail($reservation);
+}
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -1202,11 +1166,14 @@ public function staffStore(Request $request)
                     );
                 }
 
-                if ((int) $menu->stock < $quantity) {
-                    throw new \DomainException(
-                        "Món '{$menu->name}' không đủ số lượng tồn kho. Hiện chỉ còn {$menu->stock} phần."
-                    );
-                }
+                $maxStock = app(\App\Services\MenuAvailabilityService::class)->getAvailableQuantity($menu);
+if ($maxStock < $quantity) {
+    throw new \DomainException(
+        $maxStock <= 0
+            ? "Món '{$menu->name}' hiện đã tạm hết nguyên liệu."
+            : "Món '{$menu->name}' hiện chỉ còn {$maxStock} phần."
+    );
+}
             }
 
             // 6. Tạo thông tin đặt bàn
@@ -1285,7 +1252,9 @@ public function staffStore(Request $request)
             Table::where('status', '!=', 'empty')->pluck('id')->toArray(),
             Reservation::blockingTable()->pluck('table_id')->toArray()
         ));
-        $menus = \App\Models\Menu::all(); 
+        $menus = \App\Models\Menu::with('recipe.items.ingredient')->get();
+app(\App\Services\MenuAvailabilityService::class)->attachAvailability($menus);
+$menus = $menus->values(); 
 
         // 3. Gọi đúng file giao diện của Admin/Staff (file vừa được gắn code đếm ngược)
         return view('admin.reservations.create', compact('tables', 'menus', 'bookedTableIds'));
@@ -1345,47 +1314,5 @@ public function simulateTransfer(Request $request, $id)
         'message'          => $result['message'],
         'bill_url'         => $billId ? route($billRoute, $billId) : null,
     ]);
-}
-private function calculateAvailableQuantity($menu, $heldByIngredient): int
-{
-    if ((int) $menu->stock <= 0) {
-        return 0;
-    }
-
-    $recipe = $menu->recipe;
-
-    if (!$recipe || $recipe->is_sample) {
-        return 0;
-    }
-
-    $recipeItems = $recipe->items;
-
-    if ($recipeItems->isEmpty()) {
-        return 0;
-    }
-
-    $possiblePortions = [];
-
-    foreach ($recipeItems as $recipeItem) {
-        $ingredient = $recipeItem->ingredient;
-
-        if (!$ingredient || !$ingredient->is_active) {
-            return 0;
-        }
-
-        $perPortion = $recipeItem->quantityInStockUnit();
-
-        if ($perPortion <= 0) {
-            return 0;
-        }
-
-        $held = (float) ($heldByIngredient[$ingredient->id] ?? 0);
-
-        $available = max(0, (float) $ingredient->current_stock - $held);
-
-        $possiblePortions[] = (int) floor($available / $perPortion);
-    }
-
-    return min((int) $menu->stock, min($possiblePortions));
 }
 }

@@ -779,7 +779,7 @@ const depositAmount = total > 0 ? Math.round(total * 20 / 100) : TABLE_ONLY_DEPO
                 const depositStatusUrl = @json(route('cart.depositStatus', $latestReservation->id));
                 const simulateUrl      = @json(route('cart.simulateDeposit', $latestReservation->id));
                 const csrfToken        = @json(csrf_token());
-                const expiresAtMs      = {{ $latestReservation->created_at->copy()->addMinutes(1)->getTimestamp() * 1000 }}; // thời gian 30 phút kể từ lúc tạo đặt bàn 
+                const expiresAtMs      = {{ $latestReservation->created_at->copy()->addMinutes(30)->getTimestamp() * 1000 }}; // thời gian 30 phút kể từ lúc tạo đặt bàn 
                 let depositPollTimer   = null;
                 let countdownTimer     = null;
 

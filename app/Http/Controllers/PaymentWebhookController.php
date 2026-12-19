@@ -84,7 +84,7 @@ class PaymentWebhookController extends Controller
         string $content,
         string $note = 'Đối soát tự động qua chuyển khoản.'
     ): array {
-        return DB::transaction(function () use ($transactionCode, $amount, $content, $note) {
+        $result = DB::transaction(function () use ($transactionCode, $amount, $content, $note) {
             // Chống xử lý trùng lặp (Idempotency)
             $existing = Payment::where('transaction_code', $transactionCode)->first();
             if ($existing) {
@@ -112,6 +112,20 @@ class PaymentWebhookController extends Controller
 
             throw new \DomainException('Không tìm thấy mã hóa đơn (HD...) hoặc mã cọc (COC...) hợp lệ trong nội dung chuyển khoản.');
         });
+
+        // Chỉ gửi email xác nhận đặt bàn 1 lần khi cọc tự động thành công
+        if (
+            ($result['type'] ?? null) === 'deposit'
+            && empty($result['already_paid'])
+            && empty($result['duplicate'])
+            && !empty($result['reservation_id'])
+        ) {
+            if ($reservation = Reservation::with('table')->find($result['reservation_id'])) {
+                \App\Services\ReservationMailer::sendConfirmedEmail($reservation);
+            }
+        }
+
+        return $result;
     }
 
     private function settleFinalBill(int $reservationId, string $transactionCode, int $amount, string $note): array
@@ -258,6 +272,27 @@ class PaymentWebhookController extends Controller
             ]);
 
             app(\App\Services\ReservationItemService::class)->syncCaches($reservation);
+
+            // Trừ menus.stock cho các món khách đặt trước khi tạo Order tự động
+            $preorderItems = \App\Models\ReservationItem::where('reservation_id', $reservation->id)
+                ->where('source', \App\Models\ReservationItem::SOURCE_CUSTOMER_PREORDER)
+                ->active()
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($preorderItems as $line) {
+                if (!$line->menu_id || $line->active_quantity <= 0) {
+                    continue;
+                }
+
+                $menu = \App\Models\Menu::whereKey($line->menu_id)->lockForUpdate()->first();
+                if ($menu) {
+                    $deduct = min((int) $menu->stock, (int) $line->active_quantity);
+                    if ($deduct > 0) {
+                        $menu->decrement('stock', $deduct);
+                    }
+                }
+            }
         } elseif ($order && $order->status === 'pending_payment') {
             $order->update([
                 'status'         => 'confirmed',
