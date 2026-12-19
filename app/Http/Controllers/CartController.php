@@ -596,6 +596,11 @@ public function history()
     $isPaid = $reservation->payment_status === 'deposit_paid'
         && in_array($reservation->status, ['confirmed', 'arrived', 'ready', 'served', 'paid_cash', 'paid_transfer', 'completed'], true);
 
+    if ($isPaid) {
+        Cart::where('user_id', auth()->id())->delete();
+        session()->forget('cart');
+    }
+
     return response()->json([
         'paid'           => $isPaid,
         'payment_status' => $reservation->payment_status,

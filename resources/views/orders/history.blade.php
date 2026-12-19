@@ -33,13 +33,13 @@
 
     {{-- BỘ LỌC CHUNG --}}
     <div class="order-tabs">
-        <div class="tab-item active" onclick="filterTransactions('all', this)">
+        <div class="tab-item" onclick="filterTransactions('all', this)">
             <i class="fa-solid fa-layer-group"></i> Tất cả
         </div>
         <div class="tab-item" onclick="filterTransactions('reservation', this)">
             <i class="fa-solid fa-calendar-check"></i> Đặt bàn
         </div>
-        <div class="tab-item" onclick="filterTransactions('order', this)">
+        <div class="tab-item active" onclick="filterTransactions('order', this)">
             <i class="fa-solid fa-receipt"></i> Đơn hàng
         </div>
     </div>
@@ -188,7 +188,7 @@
             </div>
         </div>
     @endif
-
+                    @elseif($reservation->cancellation_status === 'rejected')
                         <div class="cancellation-message cancellation-rejected">
                             <i class="fa-solid fa-circle-xmark"></i>
                             Yêu cầu hủy đã bị từ chối.
@@ -534,7 +534,7 @@
                     </div>
                 </div>
 
-                <div id="detail-{{ $order->id }}" class="detail-box" style="display:none;">
+                <div id="detail-{{ $order->id }}" class="detail-box">
                     <section class="detail-section">
                         <h3 class="detail-section-title">Thông tin khách hàng</h3>
                         <div class="transaction-info">
@@ -711,11 +711,11 @@
             @endforeach
         }
 
-        // Hiển thị toàn bộ giao dịch khi vừa mở trang.
-        const allTab = document.querySelector('.tab-item.active');
+        // Hiển thị tab Đơn hàng khi vừa mở trang.
+        const activeTab = document.querySelector('.tab-item.active');
 
-        if (allTab) {
-            filterTransactions('all', allTab);
+        if (activeTab) {
+            filterTransactions('order', activeTab);
         }
     });
 </script>

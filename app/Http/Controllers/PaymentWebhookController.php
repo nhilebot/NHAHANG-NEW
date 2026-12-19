@@ -241,6 +241,35 @@ class PaymentWebhookController extends Controller
         $reservation->deposit_paid_at = $paidAt;
         $reservation->save();
 
+        // Tạo Order + đồng bộ món sang order_items để hiện ở tab "Đơn hàng"
+        $order = \App\Models\Order::where('reservation_id', $reservation->id)->latest('id')->first();
+        if (!$order && (int) $reservation->total_price > 0) {
+            $order = \App\Models\Order::create([
+                'user_id'        => $reservation->user_id,
+                'reservation_id' => $reservation->id,
+                'code'           => (string) random_int(100000, 999999),
+                'total_price'    => $reservation->total_price,
+                'status'         => 'confirmed',
+                'payment_method' => 'transfer',
+                'table_number'   => $reservation->table_id,
+                'name'           => $reservation->full_name,
+                'phone'          => $reservation->phone,
+                'notes'          => $reservation->notes,
+            ]);
+
+            app(\App\Services\ReservationItemService::class)->syncCaches($reservation);
+        } elseif ($order && $order->status === 'pending_payment') {
+            $order->update([
+                'status'         => 'confirmed',
+                'payment_method' => 'transfer',
+            ]);
+        }
+
+        // Xóa giỏ hàng tự động sau khi cọc thành công
+        if ($reservation->user_id) {
+            \App\Models\Cart::where('user_id', $reservation->user_id)->delete();
+        }
+
         Table::where('id', $reservation->table_id)
             ->where('status', 'empty')
             ->update(['status' => 'reserved']);
