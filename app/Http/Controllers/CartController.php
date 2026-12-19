@@ -590,19 +590,65 @@ public function history()
             $reservation->save();
         }
     }
-    public function depositStatus($id)
+public function depositStatus($id)
 {
-    $reservation = Reservation::where('user_id', auth()->id())->findOrFail($id);
+    $userId = auth()->id();
+    $reservation = Reservation::where('user_id', $userId)->findOrFail($id);
+
+    $timeoutMinutes = (int) config('booking.deposit_timeout_minutes', 30); // 30 phút đặt cọc
+    $isExpired = false;
+
+    if (
+        $reservation->status === 'pending_deposit'
+        && $reservation->payment_status === 'unpaid'
+        && $reservation->created_at->copy()->addMinutes($timeoutMinutes)->lte(now())
+    ) {
+        DB::transaction(function () use ($reservation, &$isExpired) {
+            $locked = Reservation::lockForUpdate()->find($reservation->id);
+            if (
+                !$locked
+                || $locked->status !== 'pending_deposit'
+                || $locked->payment_status !== 'unpaid'
+            ) {
+                return;
+            }
+
+            $locked->status = 'cancelled';
+            $locked->cancellation_status = 'expired';
+            $locked->save();
+
+            $hasOtherActive = Reservation::where('table_id', $locked->table_id)
+                ->where('id', '!=', $locked->id)
+                ->whereIn('status', ['pending_deposit', 'confirmed', 'arrived', 'serving', 'ready', 'served'])
+                ->exists();
+
+            if (!$hasOtherActive) {
+                \App\Models\Table::where('id', $locked->table_id)
+                    ->where('status', 'reserved')
+                    ->update(['status' => 'empty']);
+            }
+
+            Order::where('reservation_id', $locked->id)
+                ->whereIn('status', ['pending', 'pending_payment'])
+                ->update(['status' => 'cancelled']);
+
+            $isExpired = true;
+        });
+
+        $reservation->refresh();
+    }
+
     $isPaid = $reservation->payment_status === 'deposit_paid'
         && in_array($reservation->status, ['confirmed', 'arrived', 'ready', 'served', 'paid_cash', 'paid_transfer', 'completed'], true);
 
     if ($isPaid) {
-        Cart::where('user_id', auth()->id())->delete();
+        Cart::where('user_id', $userId)->delete();
         session()->forget('cart');
     }
 
     return response()->json([
         'paid'           => $isPaid,
+        'expired'        => $isExpired || $reservation->cancellation_status === 'expired',
         'payment_status' => $reservation->payment_status,
         'status'         => $reservation->status,
         'redirect_url'   => route('orders.history'),

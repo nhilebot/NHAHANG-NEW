@@ -308,29 +308,34 @@ $depositAmount = \App\Models\Reservation::calcDeposit((int) $total);
                     </div>
                 </div>
 
-                <div id="qr-inline-area" style="display:block; text-align:center;">
+<div id="qr-inline-area" style="display:block; text-align:center;">
                     <h6 class="font-weight-bold mb-3">Mã QR thanh toán tự động</h6>
                     <img id="qr-payment-img" src="{{ $qrUrl }}" alt="QR Code Payment" class="img-fluid mb-3">
+
                     <div class="bank-info-box">
                         <p class="small mb-1">Số tiền cọc cần chuyển: <strong id="qr-deposit-amount" style="color:#c0392b;">{{ number_format($depositAmount, 0, ',', '.') }}đ</strong></p>
                         <p class="small mb-1">Chủ tài khoản: <strong style="color:var(--ft-bg, #111010);">{{ $accountName }}</strong></p>
                         <p class="small mb-0">Nội dung CK: <strong style="color: var(--ct-gold-text, #8a6a28);">{{ $info }}</strong></p>
-                    <div class="bank-info-box">
-    <p class="small mb-1">Số tiền cọc cần chuyển: <strong id="qr-deposit-amount" style="color:#c0392b;">{{ number_format($depositAmount, 0, ',', '.') }}đ</strong></p>
-    <p class="small mb-1">Chủ tài khoản: <strong style="color:var(--ft-bg, #111010);">{{ $accountName }}</strong></p>
-    <p class="small mb-0">Nội dung CK: <strong style="color: var(--ct-gold-text, #8a6a28);">{{ $info }}</strong></p>
-</div>
-<div id="depositAutoPayBox" style="margin-top:12px;padding:10px 12px;border-radius:8px;background:#F0FDF4;border:1px solid #BBF7D0;font-size:13px;">
-    <div id="depositAutoPayStatus" style="color:#166534;font-weight:600;">
-        ⏳ Đang tự động lắng nghe giao dịch đặt cọc ({{ $info }})...
-    </div>
-    @if(config('services.bank.allow_simulate'))
-        <button type="button" id="simulateDepositBtn"
-                style="margin-top:8px;width:100%;border:none;background:#0F766E;color:#fff;font-weight:700;border-radius:8px;padding:9px 12px;cursor:pointer;">
-            ⚡ Giả lập đã nhận tiền cọc {{ number_format($depositAmount, 0, ',', '.') }}đ
-        </button>
-    @endif
-</div>
+                    </div>
+
+                    {{-- ĐỒNG HỒ ĐẾM NGƯỢC 30 PHÚT --}}
+                    <div id="depositCountdownBox" style="margin-top:12px;padding:10px 12px;font-size:13px;color:#92400E;">
+                        <i class="fas fa-hourglass-half mr-1"></i>
+                        Thời gian giữ bàn còn lại:
+                        <strong id="depositCountdownText" style="font-size:15px;color:#B45309;">30:00</strong>
+                        <div class="small mt-1" style="color:#A16207;">Vui lòng hoàn tất chuyển khoản trước khi hết giờ.</div>
+                    </div>
+
+                    <div id="depositAutoPayBox" style="margin-top:12px;padding:10px 12px;border-radius:8px;background:#F0FDF4;border:1px solid #BBF7D0;font-size:13px;">
+                        <div id="depositAutoPayStatus" style="color:#166534;font-weight:600;">
+                            ⏳ Đang tự động lắng nghe giao dịch đặt cọc ({{ $info }})...
+                        </div>
+                        @if(config('services.bank.allow_simulate'))
+                            <button type="button" id="simulateDepositBtn"
+                                    style="margin-top:8px;width:100%;border:none;background:#0F766E;color:#fff;font-weight:700;border-radius:8px;padding:9px 12px;cursor:pointer;">
+                                ⚡ Giả lập đã nhận tiền cọc {{ number_format($depositAmount, 0, ',', '.') }}đ
+                            </button>
+                        @endif
                     </div>
                 </div>
             </div>
@@ -774,44 +779,114 @@ const depositAmount = total > 0 ? Math.round(total * 20 / 100) : TABLE_ONLY_DEPO
                 const depositStatusUrl = @json(route('cart.depositStatus', $latestReservation->id));
                 const simulateUrl      = @json(route('cart.simulateDeposit', $latestReservation->id));
                 const csrfToken        = @json(csrf_token());
+                const expiresAtMs      = {{ $latestReservation->created_at->copy()->addMinutes(30)->getTimestamp() * 1000 }}; // thời gian 30 phút kể từ lúc tạo đặt bàn 
                 let depositPollTimer   = null;
+                let countdownTimer     = null;
+
+                function startDepositCountdown() {
+                    const boxEl  = document.getElementById('depositCountdownBox');
+                    const textEl = document.getElementById('depositCountdownText');
+                    if (!boxEl || !textEl) return;
+
+                    function tick() {
+                        const diffSec = Math.floor((expiresAtMs - Date.now()) / 1000);
+                        if (diffSec <= 0) {
+    if (countdownTimer) clearInterval(countdownTimer);
+    if (depositPollTimer) clearInterval(depositPollTimer);
+    textEl.textContent = '00:00';
+    boxEl.style.background = '#FEF2F2';
+    boxEl.style.borderColor = '#FECACA';
+    boxEl.style.color = '#991B1B';
+    boxEl.innerHTML = '<strong>⛔ Đã hết thời gian thanh toán cọc.</strong> Hệ thống đang hủy đơn và giải phóng bàn...';
+    const simBtn = document.getElementById('simulateDepositBtn');
+    if (simBtn) simBtn.disabled = true;
+
+    checkDepositStatus();
+    return;
+}
+                        const mins = String(Math.floor(diffSec / 60)).padStart(2, '0');
+                        const secs = String(diffSec % 60).padStart(2, '0');
+                        textEl.textContent = `${mins}:${secs}`;
+                    }
+
+                    tick();
+                    countdownTimer = setInterval(tick, 1000);
+                }
 
                 async function checkDepositStatus() {
                     try {
                         const res = await fetch(depositStatusUrl, { headers: { 'Accept': 'application/json' } });
                         if (!res.ok) return;
                         const data = await res.json();
-                        if (data.paid) {
-                            if (depositPollTimer) clearInterval(depositPollTimer);
-                            const statusEl = document.getElementById('depositAutoPayStatus');
-                            if (statusEl) {
-                                statusEl.textContent = '✅ Đã tự động nhận tiền cọc! Đang chuyển sang lịch sử đặt bàn...';
-                            }
-
-                            const overlay = document.createElement('div');
-                            overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;z-index:9999;';
-                            overlay.innerHTML = `
-                                <div style="background:#fff;border-radius:14px;padding:28px 32px;text-align:center;max-width:380px;box-shadow:0 20px 50px rgba(0,0,0,0.25);">
-                                    <div style="font-size:48px;margin-bottom:10px;">✅</div>
-                                    <h3 style="margin:0 0 8px;color:#166534;font-size:20px;">Đặt cọc thành công!</h3>
-                                    <p style="margin:0 0 18px;color:#475569;font-size:14px;">Hệ thống đã tự động xác nhận tiền cọc và giữ bàn cho bạn.</p>
-                                    <a href="${data.redirect_url}" style="display:inline-block;background:#16A34A;color:#fff;text-decoration:none;font-weight:700;padding:10px 22px;border-radius:8px;">Xem lịch sử đặt bàn</a>
-                                    <div style="margin-top:10px;font-size:12px;color:#94A3B8;">Tự động chuyển sau 3 giây...</div>
-                                </div>
-                            `;
-                            document.body.appendChild(overlay);
-
-                            setTimeout(() => { window.location.href = data.redirect_url; }, 3000);
-                        }
+                        if (data.expired) {
+    if (countdownTimer) clearInterval(countdownTimer);
+    if (depositPollTimer) clearInterval(depositPollTimer);
+    const boxEl = document.getElementById('depositCountdownBox');
+    if (boxEl) {
+        boxEl.style.background = '#FEF2F2';
+        boxEl.style.borderColor = '#FECACA';
+        boxEl.style.color = '#991B1B';
+        boxEl.innerHTML = `<strong>⛔ Đơn đặt bàn đã bị hủy do hết hạn thanh toán cọc.</strong> <a href="${data.redirect_url}">Xem lịch sử đặt bàn</a>.`;
+    }
+    const simBtn = document.getElementById('simulateDepositBtn');
+    if (simBtn) simBtn.disabled = true;
+}
                     } catch (e) {
                         // Bỏ qua lỗi mạng tạm thời
                     }
                 }
+async function checkDepositStatus() {
+    try {
+        const res = await fetch(depositStatusUrl, { headers: { 'Accept': 'application/json' } });
+        if (!res.ok) return;
+        const data = await res.json();
 
+        if (data.paid) {
+            if (countdownTimer) clearInterval(countdownTimer);
+            if (depositPollTimer) clearInterval(depositPollTimer);
+            const statusEl = document.getElementById('depositAutoPayStatus');
+            if (statusEl) {
+                statusEl.textContent = '✅ Đã tự động nhận tiền cọc! Đang chuyển sang lịch sử đặt bàn...';
+            }
+
+            const overlay = document.createElement('div');
+            overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;z-index:9999;';
+            overlay.innerHTML = `
+                <div style="background:#fff;border-radius:14px;padding:28px 32px;text-align:center;max-width:380px;box-shadow:0 20px 50px rgba(0,0,0,0.25);">
+                    <div style="font-size:48px;margin-bottom:10px;">✅</div>
+                    <h3 style="margin:0 0 8px;color:#166534;font-size:20px;">Đặt cọc thành công!</h3>
+                    <p style="margin:0 0 18px;color:#475569;font-size:14px;">Hệ thống đã tự động xác nhận tiền cọc và giữ bàn cho bạn.</p>
+                    <a href="${data.redirect_url}" style="display:inline-block;background:#16A34A;color:#fff;text-decoration:none;font-weight:700;padding:10px 22px;border-radius:8px;">Xem lịch sử đặt bàn</a>
+                    <div style="margin-top:10px;font-size:12px;color:#94A3B8;">Tự động chuyển sau 3 giây...</div>
+                </div>
+            `;
+            document.body.appendChild(overlay);
+
+            setTimeout(() => { window.location.href = data.redirect_url; }, 3000);
+            return;
+        }
+
+        if (data.expired) {
+            if (countdownTimer) clearInterval(countdownTimer);
+            if (depositPollTimer) clearInterval(depositPollTimer);
+            const boxEl = document.getElementById('depositCountdownBox');
+            if (boxEl) {
+                boxEl.style.background = '#FEF2F2';
+                boxEl.style.borderColor = '#FECACA';
+                boxEl.style.color = '#991B1B';
+                boxEl.innerHTML = `<strong>⛔ Đơn đặt bàn đã bị hủy do hết hạn thanh toán cọc.</strong> <a href="${data.redirect_url}">Xem lịch sử đặt bàn</a>.`;
+            }
+            const simBtn = document.getElementById('simulateDepositBtn');
+            if (simBtn) simBtn.disabled = true;
+        }
+    } catch (e) {
+        // Bỏ qua lỗi mạng tạm thời
+    }
+}
                 document.addEventListener('DOMContentLoaded', function () {
                     checkDepositStatus();
                     depositPollTimer = setInterval(checkDepositStatus, 3000);
-
+startDepositCountdown();
                     const simDepBtn = document.getElementById('simulateDepositBtn');
                     if (simDepBtn) {
                         simDepBtn.addEventListener('click', async function () {
