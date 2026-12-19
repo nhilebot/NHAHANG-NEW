@@ -41,7 +41,11 @@ class ExpireDepositReservations extends Command
                 $locked->status = 'cancelled';
                 $locked->cancellation_status = 'expired';
                 $locked->save();
-
+                $locked->status = 'cancelled';
+                $locked->cancellation_status = 'expired';
+                $locked->cancel_type = 'unpaid';      // để hiện "Đã hủy (chưa cọc)"
+                $locked->cancelled_at = now();        // để hiện thời gian hủy (vd: 19/12/2026 14:37)
+                $locked->save();
                 // Giải phóng bàn (chỉ mở nếu không có đơn khác đang giữ/đợi cùng bàn)
                 $hasOtherActive = Reservation::where('table_id', $locked->table_id)
                     ->where('id', '!=', $locked->id)

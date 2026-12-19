@@ -220,12 +220,12 @@
                             <td>
                                 <div>
                                     <i class="far fa-calendar-alt text-primary"></i>
-                                    {{ $res->reservation_date ?? '—' }}
+                                    {{ $res->reservation_date ? \Carbon\Carbon::parse($res->reservation_date)->format('d/m/Y') : '—' }}
                                 </div>
 
                                 <div class="reservation-muted">
                                     <i class="far fa-clock"></i>
-                                    {{ $res->reservation_time ?? '—' }}
+                                    {{ $res->reservation_time ? \Carbon\Carbon::parse($res->reservation_time)->format('H:i') : '—' }}
                                 </div>
                             </td>
 

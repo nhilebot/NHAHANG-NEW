@@ -213,12 +213,12 @@
                             <td>
                                 <div>
                                     <i class="far fa-calendar-alt text-primary"></i>
-                                    {{ $res->reservation_date ?? '—' }}
+                                    {{ $res->reservation_date ? \Carbon\Carbon::parse($res->reservation_date)->format('d/m/Y') : '—' }}
                                 </div>
 
                                 <div class="reservation-muted">
                                     <i class="far fa-clock"></i>
-                                    {{ $res->reservation_time ?? '—' }}
+                                    {{ $res->reservation_time ? \Carbon\Carbon::parse($res->reservation_time)->format('H:i') : '—' }}
                                 </div>
                             </td>
 
@@ -461,7 +461,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const tbody = document.querySelector('.reservation-table tbody');
     const filterButtons = document.querySelectorAll('.priority-filter');
-    const emptyRow = document.getElementById('filter-empty-row');
+    let emptyRow = document.getElementById('filter-empty-row');
 
     if (!tbody) return;
 
@@ -660,9 +660,52 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     });
 
-    // Cập nhật ngay khi mở trang và sau mỗi giây.
+// Cập nhật ngay khi mở trang và sau mỗi giây.
     updateReservations();
     setInterval(updateReservations, 1000);
+
+    // TỰ ĐỘNG CẬP NHẬT DANH SÁCH (KHÔNG CẦN F5)
+    let isRefreshing = false;
+
+    async function refreshReservationTable() {
+        const active = document.activeElement;
+        const isTyping = active && tbody.contains(active)
+            && ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName);
+
+        if (document.hidden || isTyping || isRefreshing) return;
+
+        isRefreshing = true;
+        try {
+            const res = await fetch(window.location.href, {
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                cache: 'no-store'
+            });
+            if (!res.ok) return;
+
+            const html = await res.text();
+            const doc  = new DOMParser().parseFromString(html, 'text/html');
+            const newTbody = doc.querySelector('.reservation-table tbody');
+            const newCount = doc.querySelector('.reservation-card-header .reservation-muted');
+
+            if (newTbody) {
+                tbody.innerHTML = newTbody.innerHTML;
+                emptyRow = document.getElementById('filter-empty-row');
+                updateReservations();
+            }
+
+            const curCount = document.querySelector('.reservation-card-header .reservation-muted');
+            if (curCount && newCount) {
+                curCount.textContent = newCount.textContent;
+            }
+        } catch (e) {
+            // Bỏ qua lỗi mạng tạm thời
+        } finally {
+            isRefreshing = false;
+        }
+    }
+
+    // Tự kiểm tra dữ liệu mới mỗi 5 giây
+    setInterval(refreshReservationTable, 5000);
 
 });
 </script>

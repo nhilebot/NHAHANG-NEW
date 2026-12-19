@@ -300,26 +300,42 @@
                 if (filteredItems.length > 0) {
                     html += `<div class="category-divider">${category}</div><div class="menu-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 20px;">`;
                     
-                    filteredItems.forEach(item => {
-                        const isOutOfStock = item.stock <= 0;
-                        const imagePath = getImageUrl(item.image);
-                        
-                        html += `
-                            <div class="menu-card" style="border: none; border-radius: 12px; background: #FFF; box-shadow: 0 4px 15px rgba(0,0,0,0.05); overflow: hidden; transition: transform 0.3s;">
-                                <img src="${imagePath}" 
-                                     alt="${item.name}"
-                                     style="width:100%; height:160px; object-fit:cover;"
-                                     onerror="this.src='https://via.placeholder.com/200x160?text=Error+Image'">
-                                <div class="card-body" style="padding: 15px;">
-                                    <h5 style="font-size:15px; font-weight: 600; margin: 0 0 8px 0; height: 38px; overflow: hidden; color: #1A2228;">${item.name}</h5>
-                                    <p style="color:#D4AF37; font-weight:bold; margin-bottom: 12px; font-size: 16px;">${formatCurrency(item.price)}đ</p>
-                                    <button type="button" onclick="addToCart(${item.id})" ${isOutOfStock ? 'disabled' : ''} 
-                                            style="width:100%; background:${isOutOfStock ? '#E2E8F0' : '#1A2228'}; color:${isOutOfStock ? '#A0AEC0' : '#FFF'}; border:none; padding:10px; border-radius:6px; font-weight: 600; transition: background 0.3s;">
-                                        ${isOutOfStock ? 'Tạm Hết' : 'Thêm vào bàn'}
-                                    </button>
-                                </div>
-                            </div>`;
-                    });
+filteredItems.forEach(item => {
+    const available = item.available_quantity !== undefined && item.available_quantity !== null
+        ? parseInt(item.available_quantity)
+        : parseInt(item.stock ?? 0);
+    const isOutOfStock = available <= 0;
+    const imagePath = getImageUrl(item.image);
+
+    html += `
+        <div class="menu-card" style="border: none; border-radius: 12px; background: #FFF; box-shadow: 0 4px 15px rgba(0,0,0,0.05); overflow: hidden; transition: transform 0.3s; ${isOutOfStock ? 'opacity: 0.7; position: relative;' : ''}">
+            <div style="position: relative;">
+                ${isOutOfStock ? `
+                    <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 10; background: rgba(231, 76, 60, 0.9); color: white; padding: 6px 12px; border-radius: 4px; font-weight: bold; width: 82%; text-align: center; font-size: 13px;">
+                        TẠM HẾT MÓN
+                    </div>
+                ` : ''}
+                <img src="${imagePath}"
+                     alt="${item.name}"
+                     style="width:100%; height:160px; object-fit:cover; ${isOutOfStock ? 'filter: grayscale(100%);' : ''}"
+                     onerror="this.src='https://via.placeholder.com/200x160?text=Error+Image'">
+            </div>
+            <div class="card-body" style="padding: 15px;">
+                <h5 style="font-size:15px; font-weight: 600; margin: 0 0 8px 0; height: 38px; overflow: hidden; color: #1A2228;">${item.name}</h5>
+                <p style="color:#D4AF37; font-weight:bold; margin-bottom: 6px; font-size: 16px;">${formatCurrency(item.price)}đ</p>
+                ${!isOutOfStock ? `
+                    <div style="font-size: 12px; color: #198754; margin-bottom: 10px;">
+                        Có thể đặt tối đa ${available} phần
+                    </div>
+                ` : `<div style="height: 28px;"></div>`}
+                <button type="button"
+                        ${isOutOfStock ? 'disabled' : `onclick="addToCart(${item.id})"`}
+                        style="width:100%; background:${isOutOfStock ? '#ccc' : '#1A2228'}; color:${isOutOfStock ? '#666' : '#FFF'}; border:none; padding:10px; border-radius:6px; font-weight: 600; cursor:${isOutOfStock ? 'not-allowed' : 'pointer'}; transition: background 0.3s;">
+                    ${isOutOfStock ? 'TẠM HẾT MÓN' : 'Thêm vào bàn'}
+                </button>
+            </div>
+        </div>`;
+});
                     html += `</div>`;
                 }
             }
@@ -329,7 +345,10 @@
         function addToCart(id) {
             const item = menuItems.find(i => i.id === id);
             if (!item) return;
-
+            const available = item.available_quantity !== undefined && item.available_quantity !== null
+        ? parseInt(item.available_quantity)
+        : parseInt(item.stock ?? 0);
+    if (available <= 0) return;
             fetch("{{ route('reservation.addToCart') }}", {
                 method: "POST",
                 headers: {
@@ -353,21 +372,18 @@
                     
                     Swal.fire({
                         icon: 'success',
-                        title: 'Đã thêm món!',
-                        text: `${item.name} đã được chọn`,
+                        title: 'Đã thêm vào thực đơn!',
+                        text: data.message,
                         showConfirmButton: false,
                         timer: 1500,
-                        position: 'top-end',
-                        toast: true,
-                        iconColor: '#D4AF37'
+                        iconColor: '#e74c3c'
                     });
                 } else {
                     Swal.fire({
                         icon: 'error',
-                        title: 'Lỗi!',
-                        text: data.message || 'Không thể thêm vào giỏ hàng',
-                        showConfirmButton: false,
-                        timer: 2000
+                        title: 'Lỗi',
+                        text: data.message ? data.message : 'Không thể thêm món!',
+                        confirmButtonColor: '#e74c3c'
                     });
                 }
             })
@@ -375,72 +391,70 @@
                 console.error('Lỗi AJAX:', err);
                 Swal.fire({
                     icon: 'error',
-                    title: 'Lỗi kết nối!',
+                    title: 'Thông báo',
                     text: 'Không thể kết nối đến máy chủ',
-                    showConfirmButton: false,
-                    timer: 2000
+                    confirmButtonColor: '#e74c3c'
                 });
             });
         }
 
         function updateQuantity(id, change) {
-            const index = cart.findIndex(i => i.id === id);
-            const item = menuItems.find(i => i.id === id);
-            
-            if (index === -1 || !item) return;
+    const index = cart.findIndex(i => i.id === id);
+    const item = menuItems.find(i => i.id === id);
 
-            const newQty = cart[index].quantity + change;
+    if (index === -1 || !item) return;
 
-            if (newQty <= 0) {
-                cart.splice(index, 1);
-            } 
-            else if (newQty > item.stock) {
-                Swal.fire({
-                    icon: 'error',
-                    title: 'Hết hàng!',
-                    text: `Rất tiếc, nhà hàng hiện chỉ còn ${item.stock} phần cho món ${item.name}.`,
-                    confirmButtonColor: '#1A2228',
-                    iconColor: '#e74c3c'
-                });
-                return; 
-            } 
-            else if (newQty > 50) { 
-                Swal.fire({
-                    icon: 'warning',
-                    title: 'Số lượng quá lớn',
-                    text: 'Với đơn hàng trên 50 phần, vui lòng liên hệ hotline!',
-                    confirmButtonColor: '#D4AF37'
-                });
-                return;
-            }
-            else {
-                cart[index].quantity = newQty;
-            }
+    const newQty = cart[index].quantity + change;
 
-            updateCartUI();
+    const maxQty = item.available_quantity !== undefined && item.available_quantity !== null
+        ? parseInt(item.available_quantity)
+        : parseInt(item.stock ?? 0);
 
-            fetch("{{ route('reservation.addToCart') }}", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "X-CSRF-TOKEN": "{{ csrf_token() }}"
-                },
-                body: JSON.stringify({ 
-                    food_id: id, 
-                    quantity: newQty,
-                    is_update: true
-                })
-            })
-            .then(res => res.json())
-            .then(data => {
-                console.log("Đã đồng bộ số lượng mới vào DB:", data);
-            })
-            .catch(err => {
-                console.error("Lỗi đồng bộ:", err);
-            });    
-            updateCartUI();
-        }
+    if (newQty <= 0) {
+        cart.splice(index, 1);
+    } else if (newQty > maxQty) {
+        Swal.fire({
+            icon: 'error',
+            title: 'Hết hàng!',
+            text: `Rất tiếc, nhà hàng hiện chỉ còn ${maxQty} phần cho món ${item.name}.`,
+            confirmButtonColor: '#1A2228',
+            iconColor: '#e74c3c'
+        });
+        return;
+    } else if (newQty > 50) {
+        Swal.fire({
+            icon: 'warning',
+            title: 'Số lượng quá lớn',
+            text: 'Với đơn hàng trên 50 phần, vui lòng liên hệ hotline!',
+            confirmButtonColor: '#D4AF37'
+        });
+        return;
+    } else {
+        cart[index].quantity = newQty;
+    }
 
+    updateCartUI();
+
+    fetch("{{ route('reservation.addToCart') }}", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "X-CSRF-TOKEN": "{{ csrf_token() }}"
+        },
+        body: JSON.stringify({
+            food_id: id,
+            quantity: newQty,
+            is_update: true
+        })
+    })
+    .then(res => res.json())
+    .then(data => {
+        console.log("Đã đồng bộ số lượng mới vào DB:", data);
+    })
+    .catch(err => {
+        console.error("Lỗi đồng bộ:", err);
+    });
+}
         function updateCartUI() {
             const container = document.getElementById('cart-container');
             const list = document.getElementById('cart-list');

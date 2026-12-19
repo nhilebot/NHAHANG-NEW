@@ -15,7 +15,7 @@ use App\Models\OrderItem;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-
+use App\Models\ReservationItemIngredient;
 class ReservationController extends Controller
 {
     private const RESERVATION_EMAILS_ENABLED = false; // true để bật gửi email xác nhận đặt bàn cho khách, false để tắt
@@ -33,7 +33,26 @@ class ReservationController extends Controller
         app(\App\Services\ReservationCancellationService::class)->scanNoShows();
         Table::releaseExpiredCleaning();
 
-        $menus  = Menu::all();
+$menus = Menu::with('recipe.items.ingredient')->get();
+
+$ingredientIds = $menus
+    ->flatMap(fn ($menu) => $menu->recipe?->items->pluck('ingredient_id') ?? collect())
+    ->unique()
+    ->values();
+
+$heldByIngredient = $ingredientIds->isEmpty()
+    ? collect()
+    : ReservationItemIngredient::query()
+        ->selectRaw('ingredient_id, SUM(held_quantity) as total_held')
+        ->whereIn('ingredient_id', $ingredientIds)
+        ->groupBy('ingredient_id')
+        ->pluck('total_held', 'ingredient_id');
+
+$menus = $menus->map(function ($menu) use ($heldByIngredient) {
+    $menu->available_quantity = $this->calculateAvailableQuantity($menu, $heldByIngredient);
+    $menu->is_sold_out = $menu->available_quantity <= 0;
+    return $menu;
+})->values();
         $tables = Table::all();
         $editingReservation = null;
 
@@ -244,18 +263,35 @@ public function store(Request $request)
                     throw new \DomainException('Bạn đã gửi xác nhận chuyển khoản. Không thể chỉnh sửa món trong yêu cầu này.');
                 }
 
-                $menu = Menu::whereKey($data['food_id'])->lockForUpdate()->firstOrFail();
-                $item = Cart::where('user_id', auth()->id())
-                    ->where('menu_id', $menu->id)
-                    ->lockForUpdate()
-                    ->first();
-                $isUpdate = (bool) ($data['is_update'] ?? false);
-                $quantity = (int) $data['quantity'];
-                $newQuantity = $isUpdate ? $quantity : (int) ($item->quantity ?? 0) + 1;
+                $menu = Menu::with('recipe.items.ingredient')
+    ->whereKey($data['food_id'])
+    ->lockForUpdate()
+    ->firstOrFail();
+$item = Cart::where('user_id', auth()->id())
+    ->where('menu_id', $menu->id)
+    ->lockForUpdate()
+    ->first();
+$isUpdate = (bool) ($data['is_update'] ?? false);
+$quantity = (int) $data['quantity'];
+$newQuantity = $isUpdate ? $quantity : (int) ($item->quantity ?? 0) + 1;
 
-                if ($newQuantity > $menu->stock) {
-                    throw new \DomainException("Món '{$menu->name}' hiện chỉ còn {$menu->stock} phần.");
-                }
+$ingredientIds = $menu->recipe?->items->pluck('ingredient_id')->unique()->values() ?? collect();
+$heldByIngredient = $ingredientIds->isEmpty()
+    ? collect()
+    : ReservationItemIngredient::query()
+        ->selectRaw('ingredient_id, SUM(held_quantity) as total_held')
+        ->whereIn('ingredient_id', $ingredientIds)
+        ->groupBy('ingredient_id')
+        ->pluck('total_held', 'ingredient_id');
+
+$maxStock = $this->calculateAvailableQuantity($menu, $heldByIngredient);
+if ($newQuantity > $maxStock) {
+    throw new \DomainException(
+        $maxStock <= 0
+            ? "Món '{$menu->name}' hiện đã tạm hết nguyên liệu."
+            : "Món '{$menu->name}' hiện chỉ còn {$maxStock} phần."
+    );
+}
 
                 if ($newQuantity === 0) {
                     $item?->delete();
@@ -1309,5 +1345,47 @@ public function simulateTransfer(Request $request, $id)
         'message'          => $result['message'],
         'bill_url'         => $billId ? route($billRoute, $billId) : null,
     ]);
+}
+private function calculateAvailableQuantity($menu, $heldByIngredient): int
+{
+    if ((int) $menu->stock <= 0) {
+        return 0;
+    }
+
+    $recipe = $menu->recipe;
+
+    if (!$recipe || $recipe->is_sample) {
+        return 0;
+    }
+
+    $recipeItems = $recipe->items;
+
+    if ($recipeItems->isEmpty()) {
+        return 0;
+    }
+
+    $possiblePortions = [];
+
+    foreach ($recipeItems as $recipeItem) {
+        $ingredient = $recipeItem->ingredient;
+
+        if (!$ingredient || !$ingredient->is_active) {
+            return 0;
+        }
+
+        $perPortion = $recipeItem->quantityInStockUnit();
+
+        if ($perPortion <= 0) {
+            return 0;
+        }
+
+        $held = (float) ($heldByIngredient[$ingredient->id] ?? 0);
+
+        $available = max(0, (float) $ingredient->current_stock - $held);
+
+        $possiblePortions[] = (int) floor($available / $perPortion);
+    }
+
+    return min((int) $menu->stock, min($possiblePortions));
 }
 }
