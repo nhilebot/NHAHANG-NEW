@@ -69,7 +69,7 @@
                 <h2 class="category-section-title">{{ $categoryName }}</h2>
                 
                 <div class="menu-grid">
-        @foreach($menus as $menu)
+        @foreach($menuGroup as $menu)
             @include('partials.menu-card', ['menu' => $menu])
         @endforeach
     </div>

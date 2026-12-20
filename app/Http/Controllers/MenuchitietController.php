@@ -99,20 +99,25 @@ app(\App\Services\MenuAvailabilityService::class)->attachAvailability($menus->ge
     }
     public function showDetail($id)
     {
-        // 1. Lấy thông tin món đang xem
-        $menu = Menu::with(['comments.user'])
+        // 1. Lấy thông tin món đang xem (kèm công thức/nguyên liệu để tính tồn kho thực tế)
+        $menu = Menu::with(['comments.user', 'recipe.items.ingredient'])
                     ->where('status', 1)
                     ->findOrFail($id);
-                    
+
         // 2. Lấy 4 món liên quan (Ưu tiên cùng danh mục)
-        $relatedMenus = Menu::where('category_id', $menu->category_id)
-                    ->where('id', '!=', $id) // Bỏ qua món đang xem
+        $relatedMenus = Menu::with('recipe.items.ingredient')
+                    ->where('category_id', $menu->category_id)
+                    ->where('id', '!=', $id)
                     ->where('status', 1)
                     ->inRandomOrder()
                     ->limit(4)
                     ->get();
 
-        // 3. Trả về đúng view 'detail' và nhét cả 2 biến vào
+        // 3. Gắn số lượng khả dụng (available_quantity) giống hệt trang /menu
+        $availability = app(\App\Services\MenuAvailabilityService::class);
+        $availability->attachAvailability(collect([$menu])->merge($relatedMenus));
+
+        // 4. Trả về view 'detail'
         return view('detail', compact('menu', 'relatedMenus'));
     }
     /**

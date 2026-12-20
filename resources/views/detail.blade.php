@@ -8,7 +8,11 @@
 
 @section('content')
 <div class="container">
-    {{-- 1. Chi tiết sản phẩm chính --}}
+{{-- 1. Chi tiết sản phẩm chính --}}
+    @php
+        $availableQty = (int) ($menu->available_quantity ?? $menu->stock);
+        $isOutOfStock = $availableQty <= 0;
+    @endphp
     <div class="product-detail-container">
         <div class="row">
             <div class="col-md-5">
@@ -38,15 +42,18 @@
                     <div class="qty-box">
                         <label style="display: block; font-size: 12px; color: #999;">Số lượng</label>
                         <div class="qty-input-group">
-                            <input type="number" id="quantity" value="1" min="1" class="form-control">
+                            <input type="number" id="quantity" value="1" min="1"
+                                   max="{{ max(1, $availableQty) }}"
+                                   class="form-control" {{ $isOutOfStock ? 'disabled' : '' }}>
                         </div>
                     </div>
                     
-                    <button type="button" class="btn-add-cart" onclick="addToCart({{ $menu->id }})"
-                        {{ $menu->stock <= 0 ? 'disabled' : '' }}
-                        style="{{ $menu->stock <= 0 ? 'background: #ccc; cursor: not-allowed;' : '' }}">
+                    <button type="button" class="btn-add-cart"
+                        onclick="{{ $isOutOfStock ? 'return false;' : 'addToCart(' . $menu->id . ')' }}"
+                        {{ $isOutOfStock ? 'disabled' : '' }}
+                        style="{{ $isOutOfStock ? 'background: #ccc; cursor: not-allowed;' : '' }}">
                         <i class="fa fa-shopping-cart"></i> 
-                        {{ $menu->stock <= 0 ? 'TẠM HẾT HÀNG' : 'Thêm vào thực đơn' }}
+                        {{ $isOutOfStock ? 'TẠM HẾT MÓN' : 'Thêm vào thực đơn' }}
                     </button>
                 </div>
             </div>
@@ -59,6 +66,9 @@
         <h3 class="related-title">Có thể bạn sẽ thích</h3>
         <div class="related-grid">
             @foreach($relatedMenus as $related)
+            @php
+                $relatedOut = ($related->available_quantity ?? $related->stock) <= 0;
+            @endphp
             <div class="related-card-wrapper">
                 <a href="{{ url('/chi-tiet-mon-an/' . $related->id) }}" class="related-card">
                     <div style="overflow:hidden;">
@@ -71,12 +81,12 @@
                 </a>
                 
                 <div style="padding: 0 15px 20px 15px;">
-                    <button type="button" 
-                            onclick="addToCart({{ $related->id }}, 1)" 
+                    <button type="button"
+                            onclick="{{ $relatedOut ? 'return false;' : 'addToCart(' . $related->id . ', 1)' }}"
                             class="btn-related-add"
-                            {{ $related->stock <= 0 ? 'disabled' : '' }}>
-                        <i class="fa fa-shopping-cart"></i> 
-                        {{ $related->stock <= 0 ? 'HẾT HÀNG' : 'Thêm vào thực đơn' }}
+                            {{ $relatedOut ? 'disabled' : '' }}>
+                        <i class="fa fa-shopping-cart"></i>
+                        {{ $relatedOut ? 'HẾT HÀNG' : 'Thêm vào thực đơn' }}
                     </button>
                 </div>
             </div>
@@ -84,7 +94,6 @@
         </div>
     </div>
     @endif
-
     {{-- 3. Bình luận và đánh giá --}}
     <div class="comments-container">
         <h3 style="margin-bottom: 30px; font-weight: bold; color: #333;">
@@ -312,11 +321,12 @@ function addToCart(foodId, forceQty = null) {
                 });
             }
         },
-        error: function() {
+        error: function(xhr) {
+            const msg = xhr.responseJSON?.message || 'Vui lòng đăng nhập để thực hiện đặt món!';
             Swal.fire({
                 icon: 'error',
                 title: 'Thông báo',
-                text: 'Vui lòng đăng nhập để thực hiện đặt món!',
+                text: msg,
                 confirmButtonColor: '#e74c3c'
             });
         }

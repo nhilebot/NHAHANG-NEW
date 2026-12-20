@@ -13,9 +13,6 @@ use Carbon\Carbon;
 
 class CartController extends Controller
 {
-    /**
-     * 1. HIỂN THỊ TRANG GIỎ HÀNG & BILL THANH TOÁN
-     */
 /**
      * 1. HIỂN THỊ TRANG GIỎ HÀNG & BILL THANH TOÁN
      */
@@ -219,15 +216,29 @@ public function addToCart(Request $request)
         DB::transaction(function () use ($data, $userId) {
             \App\Models\User::whereKey($userId)->lockForUpdate()->firstOrFail();
             $this->assertCartEditable($userId);
-            $menu = Menu::whereKey($data['menu_id'])->lockForUpdate()->firstOrFail();
+$menu = Menu::with('recipe.items.ingredient')
+                ->whereKey($data['menu_id'])
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ((int) $menu->status !== 1) {
+                throw new \DomainException("Món '{$menu->name}' hiện đang tạm ngưng bán.");
+            }
+
+            app(\App\Services\MenuAvailabilityService::class)->attachAvailability(collect([$menu]));
+            $availableQty = (int) ($menu->available_quantity ?? 0);
+            if ($availableQty <= 0) {
+                throw new \DomainException("Món '{$menu->name}' hiện tạm thời hết hàng.");
+            }
+
             $cartItem = Cart::where('user_id', $userId)
                 ->where('menu_id', $menu->id)
                 ->lockForUpdate()
                 ->first();
             $newQuantity = (int) ($cartItem->quantity ?? 0) + (int) $data['quantity'];
 
-            if ($newQuantity > $menu->stock) {
-                throw new \DomainException("Món '{$menu->name}' hiện không đủ số lượng trong kho.");
+            if ($newQuantity > $availableQty) {
+                throw new \DomainException("Món '{$menu->name}' hiện chỉ còn {$availableQty} phần.");
             }
 
             if ($cartItem) {
@@ -365,17 +376,21 @@ public function getCart()
                 }
 
                 $cartItems = Cart::where('user_id', $userId)->lockForUpdate()->get();
-                $menus = Menu::whereIn('id', $cartItems->pluck('menu_id')->unique())
+                    $menus = Menu::with('recipe.items.ingredient')
+                    ->whereIn('id', $cartItems->pluck('menu_id')->unique())
                     ->lockForUpdate()
                     ->get()
                     ->keyBy('id');
+
+                app(\App\Services\MenuAvailabilityService::class)->attachAvailability($menus->values());
                 $wanted = [];
                 foreach ($cartItems as $item) {
                     $menu = $menus->get($item->menu_id);
                     if (!$menu) {
                         throw new \DomainException('Một món trong giỏ không còn tồn tại. Vui lòng cập nhật giỏ hàng.');
                     }
-                    if ((int) $item->quantity > (int) $menu->stock) {
+                    $availableQty = (int) ($menu->available_quantity ?? 0);
+                    if ((int) $item->quantity > $availableQty) {
                         throw new \DomainException("Món '{$menu->name}' hiện không đủ số lượng trong kho.");
                     }
                     if ((int) $item->quantity > 0) {
@@ -492,10 +507,16 @@ public function history()
         DB::transaction(function () use ($data, $userId) {
             \App\Models\User::whereKey($userId)->lockForUpdate()->firstOrFail();
             $this->assertCartEditable($userId);
-            $menu = Menu::whereKey($data['id'])->lockForUpdate()->firstOrFail();
+            $menu = Menu::with('recipe.items.ingredient')
+                ->whereKey($data['id'])
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            app(\App\Services\MenuAvailabilityService::class)->attachAvailability(collect([$menu]));
             $quantity = (int) $data['quantity'];
-            if ($quantity > (int) $menu->stock) {
-                throw new \DomainException("Món '{$menu->name}' hiện chỉ còn {$menu->stock} phần.");
+            $availableQty = (int) ($menu->available_quantity ?? 0);
+            if ($quantity > $availableQty) {
+                throw new \DomainException("Món '{$menu->name}' hiện chỉ còn {$availableQty} phần.");
             }
 
             $item = Cart::where('user_id', $userId)->where('menu_id', $menu->id)->lockForUpdate()->first();

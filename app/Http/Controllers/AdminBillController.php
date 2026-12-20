@@ -70,8 +70,21 @@ class AdminBillController extends Controller
         ->where('status', 'completed')
         ->sum('amount');
 
-    // Danh sách món thực tế đã được đưa vào đơn hàng.
-    $itemsList = $reservation->orderItems;
+// Gộp các món trùng (cùng món và cùng đơn giá) khi hiển thị hóa đơn.
+    $itemsList = $reservation->orderItems
+        ->groupBy(function ($item) {
+            return ($item->menu_id ?? $item->product_name) . '_' . (int) $item->price;
+        })
+        ->map(function ($group) {
+            $first = $group->first();
+
+            return (object) [
+                'product_name' => $first->product_name ?? 'Món ăn',
+                'price'        => (int) ($first->price ?? 0),
+                'quantity'     => (int) $group->sum('quantity'),
+            ];
+        })
+        ->values();
 
     return view('admin.bills.show', compact(
         'bill',

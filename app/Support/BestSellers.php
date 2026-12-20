@@ -24,7 +24,7 @@ class BestSellers
 {
     /** Thời gian lưu cache xếp hạng cho trang khách (giây). Tồn kho/ẩn món luôn lấy mới, chỉ xếp hạng được cache. */
     public const CACHE_SECONDS = 60;
-
+    public const MIN_SOLD_QTY = 2;
     /**
      * Xếp hạng [menu_id => số phần đã bán], giảm dần.
      */
@@ -73,6 +73,7 @@ class BestSellers
             ->groupBy('menu_id')
             ->havingRaw('SUM(qty) > 0')
             ->orderByDesc('qty')
+            ->orderBy('menu_id')
             ->limit($limit)
             ->pluck('qty', 'menu_id')
             ->map(fn ($q) => (int) $q)
@@ -83,9 +84,15 @@ class BestSellers
      * Các món bán chạy để hiển thị cho khách: chỉ món đang bán (status = 1),
      * mỗi món có thêm thuộc tính ->sold_qty. Món đã xóa/ẩn bị bỏ qua.
      */
-    public static function top(int $limit = 4, bool $fresh = false): Collection
+public static function top(int $limit = 4, bool $fresh = false, int $minSold = self::MIN_SOLD_QTY): Collection
     {
         $ranking = self::ranking($limit * 3, $fresh);      // lấy dư để bù cho món bị ẩn
+        if (!$ranking) {
+            return collect();
+        }
+
+        // Loại bỏ các món chưa đạt số lượng bán tối thiểu
+        $ranking = array_filter($ranking, fn ($qty) => $qty >= $minSold);
         if (!$ranking) {
             return collect();
         }
