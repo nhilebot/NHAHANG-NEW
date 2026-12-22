@@ -13,7 +13,7 @@ use App\Http\Controllers\{
 // =========================================================
 // 1. TRANG CHỦ & CÔNG KHAI
 // =========================================================
-Route::get('/', function () { return view('layout'); });
+Route::get('/', function () { return view('customer.home-page'); });
 Route::get('/contact', [ContactController::class, 'index']);
 Route::get('/beer', [BeerController::class, 'index']);
 Route::get('/featured', [FeaturedController::class, 'index']);

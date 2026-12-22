@@ -47,43 +47,43 @@ app(\App\Services\MenuAvailabilityService::class)->attachAvailability($menus->ge
         ? collect()
         : \App\Support\BestSellers::top(4);
 
-    return view('menu', compact('menus', 'categories', 'bestSellers'));
+    return view('customer.menu', compact('menus', 'categories', 'bestSellers'));
 }
 
     public function special()
     {
         $menus = $this->getMenusByCategory('special');
-        return view('special', compact('menus'));
+        return view('customer.special', compact('menus'));
     }
 
     public function salad()
     {
         $menus = $this->getMenusByCategory('salad');
-        return view('salad', compact('menus'));
+        return view('customer.salad', compact('menus'));
     }
 
     public function desserts()
     {
         $menus = $this->getMenusByCategory('dessert');
-        return view('desserts', compact('menus'));
+        return view('customer.desserts', compact('menus'));
     }
 
     public function drinks()
     {
         $menus = $this->getMenusByCategory('drink');
-        return view('drinks', compact('menus'));
+        return view('customer.drinks', compact('menus'));
     }
 
     public function seafood()
     {
         $menus = $this->getMenusByCategory('seafood');
-        return view('seafood', compact('menus'));
+        return view('customer.seafood', compact('menus'));
     }
 
     public function vietnamese()
     {
         $menus = $this->getMenusByCategory('vietnamese');
-        return view('vietnamese', compact('menus'));
+        return view('customer.vietnamese', compact('menus'));
     }
 
     private function getMenusByCategory(string $category)
@@ -118,7 +118,7 @@ app(\App\Services\MenuAvailabilityService::class)->attachAvailability($menus->ge
         $availability->attachAvailability(collect([$menu])->merge($relatedMenus));
 
         // 4. Trả về view 'detail'
-        return view('detail', compact('menu', 'relatedMenus'));
+        return view('customer.detail', compact('menu', 'relatedMenus'));
     }
     /**
  * Tính số phần món có thể bán dựa trên tồn kho

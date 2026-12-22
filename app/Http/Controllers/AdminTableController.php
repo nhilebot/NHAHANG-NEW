@@ -15,7 +15,7 @@ class AdminTableController extends Controller
         app(\App\Services\ReservationCancellationService::class)->scanNoShows();
         Table::releaseExpiredCleaning();
         $tables = Table::paginate(10);
-        return view('admin.tables.index', compact('tables'));
+        return view('shared.tables.index', compact('tables'));
     }
 
 public function create()
@@ -45,13 +45,13 @@ public function create()
     public function show($id)
     {
         $table = Table::findOrFail($id);
-        return view('admin.tables.show', compact('table'));
+        return view('shared.tables.show', compact('table'));
     }
 
     public function edit($id)
     {
         $table = Table::findOrFail($id);
-        return view('admin.tables.edit', compact('table'));
+        return view('shared.tables.edit', compact('table'));
     }
 
     public function update(Request $request, $id)

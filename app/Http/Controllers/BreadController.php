@@ -6,6 +6,6 @@ class BreadController extends Controller
 {
     public function index()
     {
-        return view('bread');
+        return view('customer.bread');
     }
 }

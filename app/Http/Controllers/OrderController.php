@@ -97,7 +97,7 @@ public function history()
         ? $latestPendingReservation->id
         : null;
 
-    return view('orders.history', compact('orders', 'reservations', 'editableReservationId'));
+    return view('customer.orders.history', compact('orders', 'reservations', 'editableReservationId'));
 }
 
 

@@ -12,8 +12,25 @@
 .dash-page .count-icon{font-size:22px}
 .dash-page .count-value{font-size:20px}
 
-.dash-main{display:grid;grid-template-columns:1.2fr 1fr;gap:16px;align-items:start}
-.dash-col{display:flex;flex-direction:column;gap:16px;min-width:0}
+/* Hàng 1: món bán chạy | sơ đồ bàn (cao bằng nhau). Các khung sau trải hết chiều ngang */
+.dash-main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch}
+.dash-main > *{min-width:0}
+.dash-main > .panel:not(:first-child){grid-column:1/-1}
+
+/* Sơ đồ bàn: khung và tiêu đề đồng bộ với các khung khác */
+.dash-page .panel,.dash-page .sd-card{border-radius:16px;border:1px solid #e9edf3;box-shadow:0 6px 20px rgba(0,0,0,.04)}
+.dash-page .sd-card{background:#fff;padding:0 16px 14px}
+.dash-page .sd-card h3{margin:0 -16px 12px;padding:12px 16px;font-size:16px;border-bottom:1px solid #f1f5f9}
+
+/* Món bán chạy gọn lại cho vừa chiều cao sơ đồ bàn */
+.dash-page .top-item{padding-top:6px;padding-bottom:6px}
+.dash-page .top-thumb{width:36px;height:36px}
+.dash-page .top-list.dash-scroll{max-height:290px;margin-bottom:0}
+
+/* Danh sách trực chia nhiều cột */
+.dash-page .dash-staff{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));align-content:start}
+.dash-staff > .panel-header,.dash-staff > .ov-chips,.dash-staff > .ov-empty{grid-column:1/-1}
+
 .dash-page .panel-header{padding:12px 16px}
 
 /* Danh sách dài thì cuộn trong khung */
@@ -42,7 +59,7 @@
 
 @media(max-width:1100px){
     .dash-page .stats-row{grid-template-columns:repeat(2,minmax(0,1fr))}
-    .dash-main{grid-template-columns:1fr}
+    .dash-main{grid-template-columns:minmax(0,1fr)}
 }
 @media(max-width:600px){
     .dash-page .count-row{grid-template-columns:1fr}

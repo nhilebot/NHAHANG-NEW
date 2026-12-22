@@ -32,7 +32,7 @@ class AdminBillController extends Controller
         $forfeitedTotal = (int) Reservation::forfeited()
             ->sum('deposit_amount');
 
-        return view('admin.bills.index', compact(
+        return view('shared.bills.index', compact(
             'bills',
             'todayRevenue',
             'totalRevenue',
@@ -86,7 +86,7 @@ class AdminBillController extends Controller
         })
         ->values();
 
-    return view('admin.bills.show', compact(
+    return view('shared.bills.show', compact(
         'bill',
         'reservation',
         'total',

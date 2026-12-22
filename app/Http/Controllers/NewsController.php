@@ -22,7 +22,7 @@ class NewsController extends Controller
 
         $news = $query->paginate(7)->withQueryString();
 
-        return view('news.index', [
+        return view('customer.news.index', [
             'news'       => $news,
             'category'   => $category,
             'categories' => News::CATEGORIES,
@@ -40,6 +40,6 @@ class NewsController extends Controller
             ->take(3)
             ->get();
 
-        return view('news.show', compact('news', 'related'));
+        return view('customer.news.show', compact('news', 'related'));
     }
 }

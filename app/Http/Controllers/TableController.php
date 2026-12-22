@@ -17,7 +17,7 @@ class TableController extends Controller
    $tables = Table::paginate(10); // Lấy 10 dòng mỗi trang và cho phép phân trang 
 
     // 2. Truyền biến $tables sang view của khách hàng
-   return view('admin.tables.index', compact('tables'));
+   return view('shared.tables.index', compact('tables'));
 }
     /**
      * Hiển thị Form chỉnh sửa bàn (Dùng chung cho Admin và Staff)
@@ -29,7 +29,7 @@ class TableController extends Controller
         
         // 2. ÉP TRẢ VỀ DÙNG CHUNG GIAO DIỆN Ở THƯ MỤC ADMIN
         // (Không lo bị lỗi quyền vì trong file giao diện đó chúng ta đã có code tự động nhận diện admin/staff rồi)
-        return view('admin.tables.edit', compact('table'));
+        return view('shared.tables.edit', compact('table'));
     }
 
     /**

@@ -3,7 +3,7 @@
 
 @section('admin_content')
 @push('styles')
-<link rel="stylesheet" href="{{ asset('css/admin/reservations-index.css') }}?v=5">
+<link rel="stylesheet" href="{{ asset('css/shared/reservations-index.css') }}?v=5">
 @endpush
 
 @php

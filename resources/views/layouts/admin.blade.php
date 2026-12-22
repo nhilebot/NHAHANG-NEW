@@ -6,10 +6,10 @@
 <title>@yield('page_title', 'Quản trị') – Nhà hàng Aurora Garden</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{{ asset('admin_assets/style.css') }}">
-<link rel="stylesheet" href="{{ asset('css/admin/layout.css') }}?v=1">
-<link rel="stylesheet" href="{{ asset('css/admin-responsive.css') }}?v=1">
-<link rel="stylesheet" href="{{ asset('css/admin/admin-ui.css') }}?v=1">
+<link rel="stylesheet" href="{{ asset('css/shared/style.css') }}">
+<link rel="stylesheet" href="{{ asset('css/shared/layout.css') }}?v=1">
+<link rel="stylesheet" href="{{ asset('css/shared/admin-responsive.css') }}?v=1">
+<link rel="stylesheet" href="{{ asset('css/shared/admin-ui.css') }}?v=1">
 {{-- CSS riêng của từng trang (@push('styles')) - nạp SAU admin-responsive để giữ đúng thứ tự cascade cũ --}}
 @stack('styles')
 </head>

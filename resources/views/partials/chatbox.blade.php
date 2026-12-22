@@ -1,7 +1,7 @@
 {{-- resources/views/partials/chatbox.blade.php --}}
 {{-- Nhúng vào layout chính: @include('partials.chatbox') --}}
 
-<link rel="stylesheet" href="{{ asset('css/partials/chatbox.css') }}?v=1">
+<link rel="stylesheet" href="{{ asset('css/shared/chatbox.css') }}?v=1">
 
 {{-- Toggle button --}}
 <button id="cb-toggle" title="Trợ lý AI nhà hàng" aria-label="Mở chatbot">

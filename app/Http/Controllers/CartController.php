@@ -169,7 +169,7 @@ $canCheckout = $latestReservation
             : [];
 
         // Trả dữ liệu ra view
-        return view('cart.index', compact(
+        return view('customer.cart.index', compact(
             'cart',
             'total',
             'reservation',
@@ -491,7 +491,7 @@ public function history()
     // Lấy danh sách đơn hàng của người dùng đang đăng nhập
     // Sắp xếp theo thời gian mới nhất
     $orders = \App\Models\Order::where('user_id', auth()->id())->get();
-    return view('cart.history', compact('orders')); // Dấu chấm đại diện cho thư mục cart/
+    return view('customer.cart.history', compact('orders')); // Dấu chấm đại diện cho thư mục cart/
 }
 /**
      * CẬP NHẬT SỐ LƯỢNG (KHI KHÁCH BẤM +/-)

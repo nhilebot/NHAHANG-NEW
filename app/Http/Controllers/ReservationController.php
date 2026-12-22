@@ -77,7 +77,7 @@ $menus = Menu::with('recipe.items.ingredient')->get();
             ->pluck('table_id')
             ->toArray();
 
-        return view('reservation', compact('menus', 'tables', 'bookedTableIds', 'paymentTableIds', 'cart', 'editingReservation'));
+        return view('customer.reservation', compact('menus', 'tables', 'bookedTableIds', 'paymentTableIds', 'cart', 'editingReservation'));
     }
 
     /**
@@ -1255,7 +1255,7 @@ app(\App\Services\MenuAvailabilityService::class)->attachAvailability($menus);
 $menus = $menus->values(); 
 
         // 3. Gọi đúng file giao diện của Admin/Staff (file vừa được gắn code đếm ngược)
-        return view('admin.reservations.create', compact('tables', 'menus', 'bookedTableIds'));
+        return view('shared.reservations.create', compact('tables', 'menus', 'bookedTableIds'));
     }
     /**
  * Kiểm tra trạng thái thanh toán hóa đơn cho polling trên trang checkout.

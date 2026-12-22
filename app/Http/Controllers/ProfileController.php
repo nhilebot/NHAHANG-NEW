@@ -12,7 +12,7 @@ class ProfileController extends Controller
     public function index()
     {
         $user = Auth::user(); 
-        return view('profile', compact('user'));
+        return view('shared.profile', compact('user'));
     }
 
     // Hàm xử lý việc CHỈNH SỬA thông tin

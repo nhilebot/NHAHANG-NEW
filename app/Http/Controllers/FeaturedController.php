@@ -8,6 +8,6 @@ class FeaturedController extends Controller
 {
     public function index()
     {
-        return view('featured');
+        return view('customer.featured');
     }
 }

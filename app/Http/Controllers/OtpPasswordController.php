@@ -14,7 +14,7 @@ class OtpPasswordController extends Controller
 {
     public function showForgotForm()
     {
-        return view('forgot-password');
+        return view('auth.forgot-password');
     }
 
     public function sendOtp(Request $request)
@@ -55,7 +55,7 @@ class OtpPasswordController extends Controller
 
     public function showVerifyForm()
     {
-        return view('verify-otp');
+        return view('auth.verify-otp');
     }
 
     public function verifyOtp(Request $request)

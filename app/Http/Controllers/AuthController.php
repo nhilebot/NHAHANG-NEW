@@ -15,7 +15,7 @@ class AuthController extends Controller
     // Hiển thị trang đăng nhập
     public function showLogin()
     {
-        return view('login');
+        return view('auth.login');
     }
 
    // Xử lý đăng nhập
@@ -86,7 +86,7 @@ class AuthController extends Controller
     // Hiển thị trang đăng ký
     public function showRegister()
     {
-        return view('register');
+        return view('auth.register');
     }
 
     // Xử lý đăng ký
