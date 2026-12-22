@@ -712,13 +712,44 @@ $created->push($line);
         foreach ($extras as $menuId => $qty) {
             // Khách tăng số phần khi dòng đặt trước còn CHỜ và CHƯA gửi bếp: cộng vào dòng cũ
             // (chưa có gì được nấu nên không cần tách thành lần gọi mới; bếp thấy đúng một dòng).
-           
+            if ($source === ReservationItem::SOURCE_CUSTOMER_PREORDER
+                && $this->addToUnsentLine($res, $menuId, $qty)) {
+                continue;
+            }
 
             $lines[] = ['menu_id' => $menuId, 'quantity' => $qty];
         }
         $this->createLines($res, $this->mergeLines($lines), $source, $userId, null, $forceBatch);
 
         return ['extras' => $extras, 'reductions' => $reductions];
+    }
+
+    /**
+     * Cộng $qty phần vào dòng đặt trước chưa gửi bếp của món (cùng đơn giá).
+     * Trả về false nếu không có dòng phù hợp, khi đó tạo dòng mới như bình thường.
+     */
+    private function addToUnsentLine(Reservation $res, int $menuId, int $qty): bool
+    {
+        $line = ReservationItem::where('reservation_id', $res->id)
+            ->where('menu_id', $menuId)
+            ->where('source', ReservationItem::SOURCE_CUSTOMER_PREORDER)
+            ->where('status', ReservationItem::STATUS_PENDING)
+            ->whereNull('sent_at')
+            ->where('unit_price', Menu::whereKey($menuId)->value('price'))
+            ->active()
+            ->latest('id')
+            ->lockForUpdate()
+            ->first();
+
+        if (!$line || !$line->ingredientUsages()->exists()) {
+            return false;
+        }
+
+        // Giữ thêm nguyên liệu trước; thiếu thì ném lỗi và rollback cả giao dịch.
+        $this->inventoryReservationService->holdExtraPortions($line, $qty);
+        $line->increment('quantity', $qty);
+
+        return true;
     }
 
     /** Hủy bớt $qty phần của một món. Ưu tiên dòng chưa chế biến, mới nhất trước. Không xóa dòng. */

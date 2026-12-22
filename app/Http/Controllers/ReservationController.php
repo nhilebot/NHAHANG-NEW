@@ -18,8 +18,6 @@ use Illuminate\Validation\Rule;
 
 class ReservationController extends Controller
 {
-    private const RESERVATION_EMAILS_ENABLED = true; // true để bật gửi email xác nhận đặt bàn cho khách, false để tắt
-
     public function __construct()
     {
         $this->middleware('auth');
@@ -207,7 +205,7 @@ public function store(Request $request)
     // ở trang giỏ hàng (CartController::checkout).
 
     // At this point the booking is only a request awaiting payment and staff verification.
-    if ($created && self::RESERVATION_EMAILS_ENABLED) {
+    if ($created && config('booking.emails_enabled')) {
         try {
             $reservation->refresh()->load('table');
             Mail::to($reservation->email)->send(new BookingPendingDeposit($reservation));

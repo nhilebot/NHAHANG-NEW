@@ -156,6 +156,62 @@ class InventoryReservationService
     }
 
     /**
+     * Giữ thêm nguyên liệu khi tăng số phần của một dòng đã giữ kho.
+     * Dùng định lượng đã chụp trên dòng để khớp với lúc hủy/giảm.
+     */
+    public function holdExtraPortions(
+        ReservationItem $item,
+        int $extraPortions
+    ): void {
+        if ($extraPortions <= 0) {
+            return;
+        }
+
+        DB::transaction(function () use ($item, $extraPortions) {
+            $usages = ReservationItemIngredient::where(
+                'reservation_item_id',
+                $item->id
+            )
+                ->orderBy('ingredient_id')
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($usages as $usage) {
+                $ingredient = Ingredient::whereKey($usage->ingredient_id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $required = round(
+                    (float) $usage->quantity_per_portion * $extraPortions,
+                    3
+                );
+
+                $available = round(
+                    (float) $ingredient->current_stock
+                    - (float) ReservationItemIngredient::where(
+                        'ingredient_id',
+                        $ingredient->id
+                    )->sum('held_quantity'),
+                    3
+                );
+
+                if (!$ingredient->is_active || $available < $required) {
+                    throw new DomainException(
+                        "Không đủ nguyên liệu \"{$ingredient->name}\". "
+                        . "Có thể giữ: {$available} {$ingredient->unit}; "
+                        . "cần: {$required} {$ingredient->unit}."
+                    );
+                }
+
+                $usage->portion_quantity = (int) $usage->portion_quantity + $extraPortions;
+                $usage->required_quantity = round((float) $usage->required_quantity + $required, 3);
+                $usage->held_quantity = round((float) $usage->held_quantity + $required, 3);
+                $usage->save();
+            }
+        });
+    }
+
+    /**
      * Xuất kho lượng nguyên liệu đã giữ khi gửi món xuống bếp.
      * Gọi lại lần nữa sẽ không xuất trùng vì held_quantity đã bằng 0.
      */

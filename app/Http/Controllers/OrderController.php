@@ -15,8 +15,6 @@ use Illuminate\Validation\Rule;
 
 class OrderController extends Controller
 {
-    private const ORDER_CONFIRMATION_EMAIL_ENABLED = true; // true để bật gửi email xác nhận đơn hàng cho khách, false để tắt
-
     /**
      * Khách đặt hàng online (không qua đặt bàn)
      */
@@ -372,7 +370,7 @@ public function edit($id)
             // Tìm thông tin email của tài khoản khách hàng để thực hiện gửi
             $customerEmail = $order->user->email ?? null;
 
-            if (self::ORDER_CONFIRMATION_EMAIL_ENABLED && $customerEmail) {
+            if (config('booking.emails_enabled') && $customerEmail) {
                 try {
                     \Illuminate\Support\Facades\Mail::to($customerEmail)->send(new \App\Mail\OrderConfirmed($mailData));
                 } catch (\Throwable $e) {
@@ -381,7 +379,7 @@ public function edit($id)
                         'exception' => $e,
                     ]);
                 }
-            } elseif (self::ORDER_CONFIRMATION_EMAIL_ENABLED) {
+            } elseif (config('booking.emails_enabled')) {
                 \Log::warning('Standalone bank order email skipped because the customer has no email address.', [
                     'order_id' => $order->id,
                 ]);

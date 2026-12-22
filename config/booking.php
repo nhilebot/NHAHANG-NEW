@@ -26,5 +26,5 @@ return [
     // Quá mốc này mà chưa check-in => No-show, mất cọc, mở lại bàn.
     // CHỈ áp dụng tự hủy cho đơn ĐÃ XÁC NHẬN CỌC (CONFIRMED).
     'no_show_grace_minutes' => (int) env('BOOKING_NO_SHOW_GRACE_MINUTES', 5),
-    'emails_enabled' => env('RESERVATION_EMAILS_ENABLED', true),
+    'emails_enabled' => env('RESERVATION_EMAILS_ENABLED', false),
 ];
