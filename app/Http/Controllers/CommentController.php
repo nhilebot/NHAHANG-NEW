@@ -19,12 +19,12 @@ class CommentController extends Controller
         $menu = Menu::findOrFail($menuId);
 
         Comment::create([
-            'menu_id' => $menu->id,
-            'user_id' => Auth::id(),
-            'content' => $request->content,
-            'rating' => $request->rating,
-            'status' => 1, // Tự động hiển thị
-        ]);
+    'menu_id' => $menu->id,
+    'user_id' => Auth::id(),
+    'content' => $request->input('content'),
+    'rating' => $request->input('rating'),
+    'status' => 1,
+]);
 
         return redirect()->back()->with('success', 'Bình luận của bạn đã được gửi thành công!');
     }
@@ -47,8 +47,8 @@ class CommentController extends Controller
 
         // Cập nhật dữ liệu
         $comment->update([
-            'content' => $request->content,
-            'rating'  => $request->rating,
+            'content' => $request->input('content'),
+            'rating'  => $request->input('rating'),
         ]);
 
         return redirect()->back()->with('success', 'Đã cập nhật bình luận thành công!');

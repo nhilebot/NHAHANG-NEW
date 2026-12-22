@@ -390,3 +390,9 @@
     object-fit: contain;
     background: #fff;
 }
+
+/* ===== Các dòng tổng tiền dùng cùng font với hàng tiêu đề bảng ===== */
+.cart-page .table-order tfoot th {
+    font-family: 'Plus Jakarta Sans', 'museo-sans', helvetica, sans-serif !important;
+    font-weight: 700 !important;
+}

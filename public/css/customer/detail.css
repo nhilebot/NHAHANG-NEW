@@ -299,3 +299,20 @@ body { background-color: #f9f9f9; padding-top: 100px; }
     .comment-item { gap: 10px; }
     .avatar-circle { width: 40px; height: 40px; }
 }
+/* Hiển thị số sao đánh giá */
+.comment-rating {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    margin: 5px 0;
+}
+
+.comment-rating .star-filled {
+    color: #ffc107;
+    font-size: 16px;
+}
+
+.comment-rating .star-empty {
+    color: #ccc;
+    font-size: 16px;
+}

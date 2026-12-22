@@ -176,11 +176,15 @@
                         
                         <small class="text-muted">{{ $comment->created_at->diffForHumans() }}</small>
                         
-                        <div style="color: #ffc107; font-size: 12px; margin: 5px 0;">
-                            @for($i = 1; $i <= 5; $i++)
-                                <i class="fa {{ $i <= $comment->rating ? 'fa-star' : 'fa-star-o' }}"></i>
-                            @endfor
-                        </div>
+                        <div class="comment-rating">
+    @for($i = 1; $i <= 5; $i++)
+        @if($i <= (int) $comment->rating)
+            <span class="star-filled">★</span>
+        @else
+            <span class="star-empty">☆</span>
+        @endif
+    @endfor
+</div>
                         
                         <p style="color: #555;" class="comment-content-text">{{ $comment->content }}</p>
                     </div>

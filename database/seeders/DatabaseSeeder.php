@@ -25,6 +25,7 @@ class DatabaseSeeder extends Seeder
             PromotionSeeder::class, // khuyến mãi mẫu
             RecipeSampleSeeder::class, // công thức mẫu
             BestSellersSeeder::class, // dữ liệu mẫu món bán chạy nhất
+            CommentSeeder::class, // dữ liệu mẫu bình luận
         ]);
     }
 }

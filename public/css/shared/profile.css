@@ -43,6 +43,7 @@ body {
 
 .profile-head { margin-bottom: 28px; }
 .profile-head h2 {
+    font-family: 'Playfair Display', serif;
     margin: 0 0 6px;
     font-size: 28px;
     font-weight: 700;
