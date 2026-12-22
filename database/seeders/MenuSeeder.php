@@ -4,7 +4,6 @@ namespace Database\Seeders;
 
 use Illuminate\Database\Seeder;
 use App\Models\Menu;
-use App\Models\Category;
 
 class MenuSeeder extends Seeder
 {
@@ -69,37 +68,20 @@ class MenuSeeder extends Seeder
             ['name' => 'Nước Cocktail Whisky', 'price' => 50000, 'description' => 'Whiskey Sour cocktail cổ điển bùng nổ hương vị', 'stock' => 10, 'image' => 'images/nc4.jpg', 'category' => 'drink'],
         ];
 
-        // 2. Chạy vòng lặp để gán category_id tự động
-        foreach ($menuData as $item) {
-            // Tìm ID danh mục khớp với chuỗi trong cột 'category'
-            $category = Category::where('name', 'LIKE', '%' . $item['category'] . '%')->first();
+        // 2. Mã danh mục => ID, lấy từ chính model Menu để luôn khớp
+        $categoryIds = array_flip(Menu::CATEGORY_SLUGS);
 
-            $catId = null;
-            if ($category) {
-                $catId = $category->id;
-            } else {
-                // Ép ID nếu tên danh mục tiếng Việt không khớp với từ khóa tiếng Anh
-                $catId = match($item['category']) {
-                    'seafood'    => 1,
-                    'special'    => 2,
-                    'salad'      => 3,
-                    'dessert'    => 4,
-                    'drink'      => 5,
-                    'vietnamese' => 6,
-                    default      => null
-                };
+        // 3. Khớp theo tên món: chạy lại không nhân đôi, không ghi đè món đã sửa
+        foreach ($menuData as $item) {
+            $menu = Menu::firstOrNew(['name' => $item['name']]);
+
+            if ($menu->exists) {
+                continue;
             }
 
-            // 3. Lưu vào Database
-            Menu::create([
-                'name'        => $item['name'],
-                'price'       => $item['price'],
-                'description' => $item['description'],
-                'stock'       => $item['stock'],
-                'image'       => $item['image'],
-                'category'    => $item['category'],
-                'category_id' => $catId, 
-            ]);
+            // 'category' không nằm trong $fillable nên phải dùng forceFill
+            $item['category_id'] = $categoryIds[$item['category']];
+            $menu->forceFill($item)->save();
         }
     }
 }

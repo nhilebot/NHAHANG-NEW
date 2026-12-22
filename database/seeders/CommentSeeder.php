@@ -11,28 +11,24 @@ class CommentSeeder extends Seeder
 {
     public function run()
     {
-        // Lấy menu đầu tiên
-        $menu = Menu::first();
+        // Món nhận đánh giá mẫu
+        $menu = Menu::where('name', 'Cua Hấp')->first();
         
-        // Lấy user đầu tiên (hoặc tạo mới)
-        $user = User::where('email', 'leyennhi22122006@gmail.com')->first();
+        // Khách hàng demo
+        $user = User::where('email', UserSeeder::CUSTOMER_EMAIL)->first();
         
         if($menu && $user) {
-            Comment::create([
-                'menu_id' => $menu->id,
-                'user_id' => $user->id,
-                'content' => 'Món ăn rất ngon! Tôi rất thích, sẽ quay lại ủng hộ.',
-                'rating' => 5,
-                'status' => 1,
-            ]);
-            
-            Comment::create([
-                'menu_id' => $menu->id,
-                'user_id' => $user->id,
-                'content' => 'Giá cả hợp lý, chất lượng tốt.',
-                'rating' => 4,
-                'status' => 1,
-            ]);
+            $comments = [
+                'Món ăn rất ngon! Tôi rất thích, sẽ quay lại ủng hộ.' => 5,
+                'Giá cả hợp lý, chất lượng tốt.' => 4,
+            ];
+
+            foreach ($comments as $content => $rating) {
+                Comment::firstOrCreate(
+                    ['menu_id' => $menu->id, 'user_id' => $user->id, 'content' => $content],
+                    ['rating' => $rating, 'status' => 1]
+                );
+            }
         }
     }
 }

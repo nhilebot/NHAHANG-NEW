@@ -2,36 +2,23 @@
 
 namespace Database\Seeders;
 
+use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
-use Carbon\Carbon;
 
 class CartSeeder extends Seeder
 {
-    public function run()
+    public function run(): void
     {
-        DB::table('carts')->insert([
-            [
-                'user_id' => \App\Models\User::where('email', 'leyennhi22122006@gmail.com')->value('id'),
-                'menu_id' => 1,
-                'quantity' => 2,
-                'created_at' => Carbon::now(),
-                'updated_at' => Carbon::now(),
-            ],
-            [
-                'user_id' => \App\Models\User::where('email', 'leyennhi22122006@gmail.com')->value('id'),
-                'menu_id' => 5,
-                'quantity' => 1,
-                'created_at' => Carbon::now(),
-                'updated_at' => Carbon::now(),
-            ],
-            // [
-            //     'user_id' => \App\Models\User::where('email', 'leyennhi22122006@gmail.com')->value('id'),
-            //     'menu_id' => 10,
-            //     'quantity' => 3,
-            //     'created_at' => Carbon::now(),
-            //     'updated_at' => Carbon::now(),
-            // ],
-        ]);
+        $userId = User::where('email', UserSeeder::CUSTOMER_EMAIL)->firstOrFail()->id;
+
+        foreach (['Cua Hấp' => 2, 'Sò điệp nướng phô mai' => 1] as $name => $quantity) {
+            $menuId = DB::table('menus')->where('name', $name)->value('id');
+
+            DB::table('carts')->updateOrInsert(
+                ['user_id' => $userId, 'menu_id' => $menuId],
+                ['quantity' => $quantity, 'created_at' => now(), 'updated_at' => now()]
+            );
+        }
     }
 }

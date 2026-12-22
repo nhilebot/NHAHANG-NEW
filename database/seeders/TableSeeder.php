@@ -49,11 +49,14 @@ class TableSeeder extends Seeder
 ];
 
         foreach ($tables as $table) {
-            // Sử dụng updateOrInsert để nếu có tên bàn rồi thì chỉ cập nhật, chưa có thì mới thêm
-            DB::table('tables')->updateOrInsert(
-                ['name' => $table['name']], 
-                $table
-            );
+            $query = DB::table('tables')->where('name', $table['name']);
+
+            // Bàn đã có thì chỉ cập nhật sức chứa, giữ nguyên trạng thái đang dùng
+            if ($query->exists()) {
+                $query->update(['capacity' => $table['capacity']]);
+            } else {
+                DB::table('tables')->insert($table);
+            }
         }
     }
 }

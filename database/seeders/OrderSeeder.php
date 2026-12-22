@@ -8,62 +8,34 @@ use RuntimeException;
 
 class OrderSeeder extends Seeder
 {
+    // Chỉ ghi tên món và số lượng; giá, ảnh lấy từ bảng menus
     private const SAMPLE_ORDERS = [
         [
             'code' => 'DEMO-CASH-001',
             'reservation_code' => 'DEMO-RES-CASH-001',
             'table_name' => 'Bàn 01',
             'reservation_time' => '18:00:00',
-            'payment_method' => 'transfer',
-            'order_status' => 'paid',
-            'status' => 'paid_transfer',
-            
-            'items' => [
-                [
-                    'name' => 'Cua Hấp',
-                    'quantity' => 1,
-                    'price' => 250000,
-                    'image' => 'images/hs1.jpg',
-                ],
-                [
-                    'name' => 'Tôm Càng Hấp',
-                    'quantity' => 1,
-                    'price' => 220000,
-                    'image' => 'images/hs2.jpg',
-                ],
-            ],
+            'payment_method' => 'cash',
+            'items' => ['Cua Hấp' => 1, 'Tôm Càng Hấp' => 1],
         ],
         [
             'code' => 'DEMO-TRANSFER-002',
             'reservation_code' => 'DEMO-RES-TRANSFER-002',
             'table_name' => 'Bàn 02',
             'reservation_time' => '19:00:00',
-            'payment_method' => 'cash',
-            'order_status' => 'completed',
-            'status' => 'completed',
-            'items' => [
-                [
-                    'name' => 'Mực hấp',
-                    'quantity' => 1,
-                    'price' => 150000,
-                ],
-                [
-                    'name' => 'Salad trái cây',
-                    'quantity' => 1,
-                    'price' => 80000,
-                ],
-            ],
+            'payment_method' => 'transfer',
+            'items' => ['Mực hấp' => 1, 'Salad trái cây' => 1],
         ],
     ];
 
     public function run(): void
     {
         $customer = DB::table('users')
-            ->where('email', 'leyennhi22122006@gmail.com')
+            ->where('email', UserSeeder::CUSTOMER_EMAIL)
             ->first();
 
         $staff = DB::table('users')
-            ->where('email', 'staff@gmail.com')
+            ->where('email', UserSeeder::STAFF_EMAIL)
             ->first();
 
         if (!$customer || !$staff) {
@@ -86,16 +58,31 @@ class OrderSeeder extends Seeder
                     );
                 }
 
+                $items = [];
+                foreach ($sample['items'] as $name => $quantity) {
+                    $menu = DB::table('menus')->where('name', $name)->first();
+
+                    if (!$menu) {
+                        throw new RuntimeException("Run MenuSeeder first: missing dish {$name}.");
+                    }
+
+                    $items[] = [
+                        'name' => $menu->name,
+                        'quantity' => $quantity,
+                        'price' => (int) $menu->price,
+                        'image' => $menu->image,
+                    ];
+                }
+
                 $total = array_sum(array_map(
-                    fn (array $item): int =>
-                        $item['quantity'] * $item['price'],
-                    $sample['items']
+                    fn (array $item): int => $item['quantity'] * $item['price'],
+                    $items
                 ));
 
                 $deposit = (int) round($total * 0.2);
 
                 $cartData = json_encode(
-                    $sample['items'],
+                    $items,
                     JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR
                 );
 
@@ -117,9 +104,7 @@ class OrderSeeder extends Seeder
                         'deposit_paid_at' => $now->copy()->subHour(),
                         'payment_status' => 'paid',
                         'payment_method' => $sample['payment_method'],
-                        'status' => 'paid_transfer'
-                            ? 'completed'
-                            : 'paid_transfer',
+                        'status' => 'completed',
                         'created_at' => $now,
                         'updated_at' => $now,
                     ]

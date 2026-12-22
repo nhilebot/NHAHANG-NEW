@@ -13,7 +13,7 @@
     <h2 class="title-page">Lịch sử giao dịch</h2>
 
     <p class="history-subtitle">
-        Theo dõi các lượt đặt bàn và đơn hàng của bạn tại Nhà hàng Việt.
+        Theo dõi các lượt đặt bàn và đơn hàng của bạn tại Aurora Graden.
     </p>
 
     {{-- THÔNG BÁO --}}

@@ -2,60 +2,70 @@
 
 namespace Database\Seeders;
 
+use App\Models\Reservation;
+use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
-use Carbon\Carbon;
 
-class DepositSeeder  extends Seeder
+/**
+ * Đặt bàn mẫu để thử luồng đặt cọc. KHÔNG nằm trong DatabaseSeeder
+ * vì đơn đã xác nhận sẽ giữ bàn. Chạy khi cần:
+ *   php artisan db:seed --class=DepositSeeder
+ */
+class DepositSeeder extends Seeder
 {
-    public function run()
+    public function run(): void
     {
-        DB::table('reservations')->insert([
-            [
-                'user_id' => \App\Models\User::where('email', 'leyennhi22122006@gmail.com')->value('id'),
-                'reservation_date' => '2026-04-20',
-                'reservation_time' => '18:00:00',
-                'table_id' => 1,
-                'full_name' => 'Nguyen Van A',
-                'phone' => '0123456789',
-                'notes' => 'Bàn gần cửa sổ',
-                'cart_data' => json_encode([
-                    ['name' => 'Cua Hấp', 'quantity' => 1],
-                    ['name' => 'Salad trái cây', 'quantity' => 2],
-                ]),
-                'status' => 'pending',
-                'created_at' => Carbon::now(),
-                'updated_at' => Carbon::now(),
-            ],
-            [
-                'user_id' => \App\Models\User::where('email', 'leyennhi22122006@gmail.com')->value('id'),
-                'reservation_date' => '2026-04-21',
-                'reservation_time' => '19:00:00',
-                'table_id' => 2,
-                'full_name' => 'Nguyen Van A',
-                'phone' => '0123456789',
-                'notes' => 'Sinh nhật',
-                'cart_data' => json_encode([
-                    ['name' => 'Tôm Càng Xốt Me', 'quantity' => 1],
-                    ['name' => 'Bánh kem', 'quantity' => 1],
-                ]),
-                'status' => 'confirmed',
-                'created_at' => Carbon::now(),
-                'updated_at' => Carbon::now(),
-            ],
-            [
-                'user_id' => \App\Models\User::where('email', 'leyennhi22122006@gmail.com')->value('id'),
-                'reservation_date' => '2026-04-22',
-                'reservation_time' => '17:30:00',
-                'table_id' => 3,
-                'full_name' => 'Nguyen Van A',
-                'phone' => '0123456789',
-                'notes' => null,
-                'cart_data' => null,
-                'status' => 'pending',
-                'created_at' => Carbon::now(),
-                'updated_at' => Carbon::now(),
-            ],
-        ]);
+        $customer = User::where('email', UserSeeder::CUSTOMER_EMAIL)->firstOrFail();
+
+        // [mã, sau mấy ngày, giờ, bàn, ghi chú, trạng thái, cọc, món => số lượng]
+        $samples = [
+            ['DEMO-RES-003', 1, '18:00:00', 'Bàn 03', 'Bàn gần cửa sổ', 'pending_deposit', 'unpaid',
+                ['Cua Hấp' => 1, 'Salad trái cây' => 2]],
+            ['DEMO-RES-004', 2, '19:00:00', 'Bàn 04', 'Sinh nhật', 'confirmed', 'deposit_paid',
+                ['Tôm Càng Xốt Me' => 1, 'Bánh kem' => 1]],
+            ['DEMO-RES-005', 3, '17:30:00', 'Bàn 05', null, 'pending_deposit', 'unpaid', []],
+        ];
+
+        foreach ($samples as [$code, $days, $time, $tableName, $notes, $status, $paymentStatus, $dishes]) {
+            // Đã có thì giữ nguyên, không đè trạng thái bạn đã thao tác trên web
+            if (DB::table('reservations')->where('code', $code)->exists()) {
+                continue;
+            }
+
+            $items = [];
+            $total = 0;
+
+            foreach ($dishes as $name => $quantity) {
+                $menu = DB::table('menus')->where('name', $name)->first();
+                $items[] = [
+                    'name' => $menu->name,
+                    'quantity' => $quantity,
+                    'price' => (int) $menu->price,
+                    'image' => $menu->image,
+                ];
+                $total += $quantity * (int) $menu->price;
+            }
+
+            DB::table('reservations')->insert([
+                'code' => $code,
+                'user_id' => $customer->id,
+                'reservation_date' => now()->addDays($days)->toDateString(),
+                'reservation_time' => $time,
+                'table_id' => DB::table('tables')->where('name', $tableName)->value('id'),
+                'full_name' => $customer->name,
+                'email' => $customer->email,
+                'phone' => $customer->phone,
+                'notes' => $notes,
+                'cart_data' => $items ? json_encode($items, JSON_UNESCAPED_UNICODE) : null,
+                'total_price' => $total,
+                'deposit_amount' => Reservation::calcDeposit($total),
+                'status' => $status,
+                'payment_status' => $paymentStatus,
+                'deposit_paid_at' => $paymentStatus === 'deposit_paid' ? now() : null,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
     }
 }

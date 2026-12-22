@@ -21,12 +21,14 @@ class ShiftSeeder extends Seeder
     {
         $full = array_fill_keys(self::DAYS, 'full');
 
+        // Tài khoản test đã do UserSeeder tạo: ở đây chỉ gán ca Full cả tuần
+        foreach ([UserSeeder::STAFF_EMAIL, UserSeeder::CHEF_EMAIL] as $email) {
+            User::where('email', $email)->first()
+                ?->forceFill(['shifts' => $full])->save();
+        }
+
         // [role_id, tên, email, sđt, lịch ca]
         $employees = [
-            // Tài khoản test có sẵn: trực Full cả tuần để đăng nhập lúc nào (6–22h) cũng được
-            [Role::STAFF, 'Staff', 'staff@gmail.com', '0900000002', $full],
-            [Role::CHEF,  'Chef',  'chef@gmail.com',  '0900000003', $full],
-
             // Phục vụ
             [Role::STAFF, 'Nguyễn Minh Anh', 'staff.sang@example.com',  '0900000011',
                 $this->week('morning', 'morning', 'morning', 'morning', 'morning', 'full', 'off')],

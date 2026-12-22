@@ -540,7 +540,7 @@ body {
 }
 
 .title-page {
-    margin: 36px 0 12px;
+    margin: 35px 0 12px;
     font-size: clamp(27px, 4vw, 34px);
     letter-spacing: 0.3px;
 }

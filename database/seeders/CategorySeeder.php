@@ -9,13 +9,25 @@ class CategorySeeder extends Seeder
 {
     public function run(): void
     {
-        DB::table('categories')->insertOrIgnore([
-            ['id' => 1, 'name' => 'Hải sản', 'image' => 'images/categories/seafood.jpg', 'created_at' => now(), 'updated_at' => now()],
-            ['id' => 2, 'name' => 'Món đặc biệt', 'image' => 'images/categories/special.jpg', 'created_at' => now(), 'updated_at' => now()],
-            ['id' => 3, 'name' => 'Salad', 'image' => 'images/categories/salad.jpg', 'created_at' => now(), 'updated_at' => now()],
-            ['id' => 4, 'name' => 'Tráng miệng', 'image' => 'images/categories/desserts.jpg', 'created_at' => now(), 'updated_at' => now()],
-            ['id' => 5, 'name' => 'Đồ uống', 'image' => 'images/categories/drinks.jpg', 'created_at' => now(), 'updated_at' => now()],
-            ['id' => 6, 'name' => 'Món Việt', 'image' => 'images/categories/vietnamese.jpg', 'created_at' => now(), 'updated_at' => now()],
-        ]);
+        // ID cố định 1-6 vì App\Models\Menu::CATEGORY_SLUGS phụ thuộc vào ID.
+        // insertOrIgnore: danh mục đã có (kể cả đã đổi tên) được giữ nguyên.
+        $categories = [
+            1 => ['Hải sản', 'seafood'],
+            2 => ['Món đặc biệt', 'special'],
+            3 => ['Salad', 'salad'],
+            4 => ['Tráng miệng', 'desserts'],
+            5 => ['Đồ uống', 'drinks'],
+            6 => ['Món Việt', 'vietnamese'],
+        ];
+
+        foreach ($categories as $id => [$name, $image]) {
+            DB::table('categories')->insertOrIgnore([
+                'id' => $id,
+                'name' => $name,
+                'image' => "images/categories/{$image}.jpg",
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
     }
 }

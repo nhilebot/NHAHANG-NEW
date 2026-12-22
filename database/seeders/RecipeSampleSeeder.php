@@ -368,29 +368,18 @@ class RecipeSampleSeeder extends Seeder
                 }
 
                 // Mỗi món chỉ có một công thức.
-                // Nếu đã có công thức thật thì không ghi đè.
                 $recipe = Recipe::firstOrCreate(
-    ['menu_id' => $menu->id],
-    [
-        'is_sample' => true,
-        'note' => 'Công thức mẫu, định mức nguyên liệu cho 1 phần.',
-    ]
-);
+                    ['menu_id' => $menu->id],
+                    ['is_sample' => false, 'note' => 'Định mức nguyên liệu cho 1 phần.']
+                );
 
-// Đã có công thức thì giữ nguyên, không thêm hoặc sửa nguyên liệu.
-// Mỗi món chỉ có một công thức.
-$recipe = Recipe::firstOrCreate(
-    ['menu_id' => $menu->id],
-    [
-        'is_sample' => false,
-        'note' => 'Định mức nguyên liệu cho 1 phần.',
-    ]
-);
+                // Luôn đánh dấu công thức không còn là công thức minh họa.
+                $recipe->update(['is_sample' => false]);
 
-// Luôn đánh dấu công thức không còn là công thức minh họa.
-$recipe->update([
-    'is_sample' => false,
-]);
+                // Công thức đã có nguyên liệu thì giữ nguyên, không thêm/sửa.
+                if (RecipeItem::where('recipe_id', $recipe->id)->exists()) {
+                    continue;
+                }
 
                 foreach ($ingredients as $ingredientName => $quantity) {
 
