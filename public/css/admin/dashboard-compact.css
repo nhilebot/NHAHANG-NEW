@@ -1,0 +1,49 @@
+/* Bố cục gọn cho dashboard admin. Nạp SAU css/admin/dashboard.css */
+.dash-page{max-width:1250px;margin:auto;display:flex;flex-direction:column;gap:16px}
+.dash-page .ui-head,.dash-page .stats-row,.dash-page .count-row,.dash-page .panel{margin:0}
+
+.dash-page .stats-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.dash-page .stat-card{padding:14px 16px;min-height:0}
+.dash-page .stat-value{font-size:20px}
+.dash-page .stat-icon{display:none}
+
+.dash-page .count-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.dash-page .count-card{padding:10px 16px;min-height:0;gap:12px}
+.dash-page .count-icon{font-size:22px}
+.dash-page .count-value{font-size:20px}
+
+.dash-main{display:grid;grid-template-columns:1.2fr 1fr;gap:16px;align-items:start}
+.dash-col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.dash-page .panel-header{padding:12px 16px}
+
+/* Danh sách dài thì cuộn trong khung */
+.dash-scroll{max-height:420px;overflow:auto}
+
+/* Sơ đồ bàn giống trang staff */
+.ov-legend{display:flex;gap:14px;flex-wrap:wrap;padding:12px 16px;font-size:12px;color:#64748b}
+.ov-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;background:var(--c)}
+.ov-tables{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:10px;padding:0 16px 16px}
+.ov-table{border-radius:14px;padding:12px 6px;text-align:center;border:2px solid var(--c);
+    border-color:color-mix(in srgb,var(--c) 35%,#fff);
+    background:#f8fafc;background:color-mix(in srgb,var(--c) 9%,#fff);
+    color:#1f2937;color:color-mix(in srgb,var(--c) 60%,#000)}
+.ov-table b{display:block;font-size:14px}
+.ov-table small{font-size:11px;opacity:.8}
+
+/* Đặt bàn, nhân viên */
+.ov-chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;padding:12px 16px}
+.ov-chip{border-left:3px solid var(--c);border-radius:8px;padding:6px 10px;background:#f8fafc}
+.ov-chip strong{display:block;font-size:18px;color:var(--c)}
+.ov-chip span{font-size:12px;color:#64748b}
+.ov-person{display:flex;justify-content:space-between;gap:10px;padding:8px 16px;border-top:1px solid #f1f5f9;font-size:13px}
+.ov-person small{display:block;color:#64748b}
+.ov-person > div:last-child{text-align:right}
+.ov-empty{padding:0 16px 16px;color:#64748b}
+
+@media(max-width:1100px){
+    .dash-page .stats-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .dash-main{grid-template-columns:1fr}
+}
+@media(max-width:600px){
+    .dash-page .count-row{grid-template-columns:1fr}
+}

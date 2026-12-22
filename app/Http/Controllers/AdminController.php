@@ -8,6 +8,7 @@ use App\Models\Menu;
 use App\Models\Reservation;
 use App\Models\User;
 use App\Models\Role;
+use App\Models\Table;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -25,6 +26,7 @@ class AdminController extends Controller
     public function index()
     {
         app(\App\Services\ReservationCancellationService::class)->scanNoShows();
+        Table::releaseExpiredCleaning();
         $reservations = Reservation::with(['user', 'table'])->latest()->get();
         $orders       = Order::with('user')->latest()->get();
         $menus        = Menu::all();
@@ -120,6 +122,23 @@ class AdminController extends Controller
             }
         }
 
+        // ── Ba khối tổng quan: đặt bàn, trạng thái bàn, nhân viên ──
+        $reservationSummary = $this->reservationSummary($reservations);
+        $tableSummary       = $this->tableSummary($reservations);
+
+        $chefTotal = $employees->filter(fn ($e) => $e->role_id == Role::CHEF || $e->role === 'chef')->count();
+        $staffSummary = [
+            'total'       => $employees->count(),
+            'staff'       => $employees->count() - $chefTotal,
+            'chef'        => $chefTotal,
+            'staffOnDuty' => $todayStaffOnDuty,
+            'chefOnDuty'  => $todayChefOnDuty,
+            'list'        => array_merge(
+                array_map(fn ($e) => $e + ['role' => 'Phục vụ'], $staffListToday),
+                array_map(fn ($e) => $e + ['role' => 'Đầu bếp'], $chefListToday)
+            ),
+        ];
+
         // Lưu ý: View hiển thị là admin.index
         return view('admin.index', compact(
             'reservations',
@@ -137,7 +156,83 @@ class AdminController extends Controller
             'todayChefOnDuty',
             'shiftDetails',
             'staffListToday',
-            'chefListToday'
+            'chefListToday',
+            'reservationSummary',
+            'tableSummary',
+            'staffSummary'
         ));
+    }
+
+    /** Số lượng đặt bàn theo nhóm trạng thái. */
+    private function reservationSummary($reservations): array
+    {
+        $today = now(config('booking.timezone', 'Asia/Ho_Chi_Minh'))->toDateString();
+
+        $groups = [
+            ['Chờ xác nhận cọc', ['pending_deposit'], '#d97706'],
+            ['Đã xác nhận', ['pending', 'confirmed'], '#2563eb'],
+            ['Đang phục vụ', ['arrived', 'serving', 'ready', 'served'], '#7c3aed'],
+            ['Đã thanh toán', ['paid_cash', 'paid_transfer', 'completed'], '#059669'],
+            ['Đã hủy', ['cancelled'], '#dc2626'],
+        ];
+
+        return [
+            'total'  => $reservations->count(),
+            // Đặt bàn có giờ hẹn hôm nay, không tính đơn đã hủy
+            'today'  => $reservations->filter(fn ($r) => $r->status !== 'cancelled'
+                && $r->reservation_date?->toDateString() === $today)->count(),
+            'groups' => array_map(fn ($g) => [
+                'label' => $g[0],
+                'count' => $reservations->whereIn('status', $g[1])->count(),
+                'color' => $g[2],
+            ], $groups),
+        ];
+    }
+
+    /** Trạng thái hiện tại của từng bàn, kèm lượt đặt đang giữ bàn (nếu có). */
+    private function tableSummary($reservations): array
+    {
+        $labels = [
+            'empty'    => ['Trống', '#059669'],
+            'reserved' => ['Đã đặt', '#d97706'],
+            'occupied' => ['Có khách', '#dc2626'],
+            'serving'  => ['Đang phục vụ', '#7c3aed'],
+            'cleaning' => ['Đang dọn', '#0891b2'],
+        ];
+
+        $holding = $reservations
+            ->whereIn('status', Reservation::TABLE_HOLDING_STATUSES)
+            ->sortBy(fn ($r) => $r->reservation_date?->toDateString() . ' ' . $r->reservation_time)
+            ->groupBy('table_id');
+
+        $tables = Table::orderBy('id')->get();
+
+        $items = $tables->map(function ($table) use ($labels, $holding) {
+            [$label, $color] = $labels[$table->status] ?? [ucfirst((string) $table->status), '#64748b'];
+            $res = $table->status === 'empty' ? null : $holding->get($table->id)?->first();
+
+            return [
+                'name'     => $table->name,
+                'capacity' => $table->capacity,
+                'status'   => $table->status,
+                'label'    => $label,
+                'color'    => $color,
+                'note'     => $res
+                    ? $res->full_name . ' • ' . substr((string) $res->reservation_time, 0, 5)
+                        . ' ' . $res->reservation_date?->format('d/m')
+                    : '',
+            ];
+        })->all();
+
+        $groups = [];
+        foreach ($labels as $status => [$label, $color]) {
+            $count = $tables->where('status', $status)->count();
+            // "Đang phục vụ" chỉ hiện khi thực sự có bàn ở trạng thái này
+            if ($status !== 'serving' || $count > 0) {
+                $groups[] = ['label' => $label, 'count' => $count, 'color' => $color];
+            }
+        }
+
+        return ['total' => $tables->count(), 'groups' => $groups, 'items' => $items];
     }
 }
