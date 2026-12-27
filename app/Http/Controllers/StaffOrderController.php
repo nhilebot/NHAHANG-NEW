@@ -161,7 +161,11 @@ $items->markSentToKitchen($reservation);
     public function editItems($id)
 {
     $reservation = \App\Models\Reservation::with('table')->findOrFail($id);
-    $menus = \App\Models\Menu::all();
+    $menus = \App\Models\Menu::with('recipe.items.ingredient')->get();
+
+    // Tính số phần còn gọi được (theo số phần món và nguyên liệu trong kho).
+    // Chỉ là thuộc tính tạm để hiển thị, không được save() các $menu này.
+    app(\App\Services\MenuAvailabilityService::class)->attachAvailability($menus);
     
     // THÊM DÒNG NÀY: Trích xuất giỏ hàng để truyền sang View
     $cartItems = $reservation->cart_data ?? []; 

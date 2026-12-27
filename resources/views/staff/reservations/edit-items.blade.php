@@ -4,6 +4,11 @@
 @section('admin_content')
 @push('styles')
 <link rel="stylesheet" href="{{ asset('css/staff/reservations-edit-items.css') }}?v=1">
+<style>
+    .menu-option.sold-out { opacity: .5; cursor: not-allowed; filter: grayscale(1); }
+    .menu-opt-stock { font-size: .72rem; color: #059669; }
+    .menu-option.sold-out .menu-opt-stock { color: #dc2626; font-weight: 700; }
+</style>
 @endpush
 
 <form action="{{ route('staff.reservations.update_items', $reservation->id) }}" method="POST" id="main-form">
@@ -137,6 +142,7 @@
                                  data-id="{{ $menu->id }}"
                                  data-name="{{ $menu->name }}"
                                  data-price="{{ $menu->price }}"
+                                 data-available="{{ (int) $menu->available_quantity }}"
                                  data-image="{{ $menu->image ?? '' }}"
                                  data-search="{{ strtolower($menu->name) }}">
                                 @if(!empty($menu->image))
@@ -151,6 +157,7 @@
                                 <div>
                                     <div class="menu-opt-name">{{ $menu->name }}</div>
                                     <div class="menu-opt-price">{{ number_format($menu->price, 0) }}đ</div>
+                                    <div class="menu-opt-stock"></div>
                                 </div>
                             </div>
                             @endforeach
@@ -207,6 +214,50 @@
         return n.toLocaleString('vi-VN') + 'đ';
     }
 
+    // ── GIỚI HẠN THEO SỐ PHẦN CÒN LẠI ──
+    // Phần đã có trong đơn đã được trừ kho rồi, nên tối đa = số đang có lúc mở trang + số còn gọi thêm được.
+    const available = {};
+    document.querySelectorAll('.menu-option').forEach(opt => {
+        available[opt.dataset.id] = parseInt(opt.dataset.available) || 0;
+    });
+
+    function orderedQty(id) {
+        let sum = 0;
+        document.querySelectorAll(`.item-card[data-item-id="${id}"] .qty-display`).forEach(inp => {
+            sum += parseInt(inp.value) || 0;
+        });
+        return sum;
+    }
+
+    const originalQty = {};
+    document.querySelectorAll('.item-card').forEach(card => {
+        originalQty[card.dataset.itemId] = orderedQty(card.dataset.itemId);
+    });
+
+    function remaining(id) {
+        return Math.max(0, (originalQty[id] || 0) + (available[id] || 0) - orderedQty(id));
+    }
+
+    function alertLimit(id) {
+        const left = remaining(id);
+        alert(left <= 0
+            ? 'Món này đã hết (hết nguyên liệu hoặc hết phần), không thể gọi thêm!'
+            : `Món này chỉ còn gọi thêm được ${left} phần!`);
+    }
+
+    function refreshMenu() {
+        document.querySelectorAll('.menu-option').forEach(opt => {
+            const left = remaining(opt.dataset.id);
+            opt.classList.toggle('sold-out', left <= 0);
+            opt.querySelector('.menu-opt-stock').textContent = left <= 0 ? 'Tạm hết' : `Còn ${left} phần`;
+
+            if (left <= 0 && selectedMenu && selectedMenu.id === opt.dataset.id) {
+                selectedMenu = null;
+                opt.classList.remove('selected');
+            }
+        });
+    }
+
     function recalc() {
         const cards = document.querySelectorAll('.item-card');
         let total = 0, count = 0, qty = 0;
@@ -224,6 +275,7 @@
         document.getElementById('s-count').textContent = count;
         document.getElementById('s-qty').textContent   = qty;
         document.getElementById('s-total').textContent = formatVND(total);
+        refreshMenu();
     }
 
     // Xử lý sự kiện tăng giảm số lượng giỏ hàng bàn ăn
@@ -235,6 +287,10 @@
         const inp = card.querySelector('.qty-display');
 
         if (e.target.classList.contains('btn-plus')) {
+            if (remaining(card.dataset.itemId) <= 0) {
+                alertLimit(card.dataset.itemId);
+                return;
+            }
             inp.value = parseInt(inp.value) + 1;
             
             // Nếu món đã từng gửi bếp, đổi badge hoặc thêm ghi chú nhỏ để nhắc nhân viên biết đây là lượng gọi thêm
@@ -281,6 +337,15 @@
                     e.target.value = minVal;
                 }
             }
+
+            // Gõ tay vượt quá số còn lại thì hạ về mức tối đa
+            const id = card.dataset.itemId;
+            const max = (originalQty[id] || 0) + (available[id] || 0);
+            const excess = orderedQty(id) - max;
+            if (excess > 0) {
+                e.target.value = Math.max(0, parseInt(e.target.value) - excess);
+                alert(`Số phần vượt quá số còn lại. Tối đa cho món này là ${max} phần.`);
+            }
             recalc();
         }
     });
@@ -306,6 +371,10 @@
     document.getElementById('menu-list').addEventListener('click', function(e) {
         const opt = e.target.closest('.menu-option');
         if (!opt) return;
+        if (remaining(opt.dataset.id) <= 0) {
+            alertLimit(opt.dataset.id);
+            return;
+        }
         document.querySelectorAll('.menu-option').forEach(o => o.classList.remove('selected'));
         opt.classList.add('selected');
         selectedMenu = {
@@ -314,10 +383,16 @@
             price: parseInt(opt.dataset.price),
             image: opt.dataset.image,
         };
+        const qtyInp = document.getElementById('add-qty');
+        if (parseInt(qtyInp.value) > remaining(selectedMenu.id)) qtyInp.value = remaining(selectedMenu.id);
     });
 
     document.getElementById('add-plus').addEventListener('click', function() {
         const inp = document.getElementById('add-qty');
+        if (selectedMenu && parseInt(inp.value) >= remaining(selectedMenu.id)) {
+            alertLimit(selectedMenu.id);
+            return;
+        }
         inp.value = parseInt(inp.value) + 1;
     });
     document.getElementById('add-minus').addEventListener('click', function() {
@@ -329,6 +404,11 @@
     document.getElementById('btn-add').addEventListener('click', function() {
         if (!selectedMenu) { alert('Vui lòng chọn một món từ danh sách!'); return; }
         const qty = parseInt(document.getElementById('add-qty').value) || 1;
+
+        if (qty < 1 || qty > remaining(selectedMenu.id)) {
+            alertLimit(selectedMenu.id);
+            return;
+        }
 
         const existing = document.querySelector(`.item-card[data-item-id="${selectedMenu.id}"]`);
         if (existing) {
