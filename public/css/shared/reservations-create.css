@@ -231,3 +231,89 @@
     }
     .food-stock-note { font-size: 12px; color: #198754; margin-bottom: 8px; }
     .btn-add-item:disabled { background: #ccc; color: #666; cursor: not-allowed; }
+    /* ===== Thanh tìm kiếm có nút bấm ===== */
+    .menu-search-bar {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 16px;
+    }
+    .menu-search-bar input {
+        flex: 1;
+        height: 38px;
+        padding: 0 12px;
+        border: 1px solid #d1d5db;
+        border-radius: 6px;
+        font-size: 14px;
+        background: #fff;
+    }
+    .menu-search-bar input:focus {
+        outline: none;
+        border-color: #1A2228;
+    }
+    .btn-search-go {
+        height: 38px;
+        padding: 0 18px;
+        border: none;
+        border-radius: 6px;
+        background: #1A2228;
+        color: #fff;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+    }
+    .btn-search-go:hover { background: #2d3a44; }
+    .btn-search-clear {
+        height: 38px;
+        padding: 0 14px;
+        border: 1px solid #d1d5db;
+        border-radius: 6px;
+        background: #fff;
+        color: #4b5563;
+        font-size: 14px;
+        cursor: pointer;
+    }
+
+    /* ===== Nút tăng / giảm đơn giản (ghi đè style cũ) ===== */
+    .qty-stepper {
+        display: inline-flex;
+        align-items: center;
+        gap: 0;
+        background: #fff;
+        border: 1px solid #d1d5db;
+        border-radius: 6px;
+        padding: 0;
+        overflow: hidden;
+    }
+    .qty-stepper .qty-btn {
+        width: 30px;
+        height: 30px;
+        border: none;
+        border-radius: 0;
+        background: #f3f4f6;
+        color: #111827;
+        font-size: 16px;
+        font-weight: 600;
+        line-height: 1;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .qty-stepper .qty-btn:hover {
+        background: #e5e7eb;
+        color: #111827;
+    }
+    .qty-stepper .qty-btn:active {
+        transform: none;
+        background: #d1d5db;
+    }
+    .qty-stepper .qty-value {
+        min-width: 32px;
+        text-align: center;
+        font-size: 14px;
+        font-weight: 600;
+        color: #111827;
+        border-left: 1px solid #d1d5db;
+        border-right: 1px solid #d1d5db;
+        line-height: 30px;
+    }
