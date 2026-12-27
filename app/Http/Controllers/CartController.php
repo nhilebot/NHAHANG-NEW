@@ -423,10 +423,8 @@ public function getCart()
                     ]);
 
                     foreach ($cartItems as $item) {
-                        $menu = $menus->get($item->menu_id);
-                        $menu->stock = (int) $menu->stock - (int) $item->quantity;
-                        $menu->save();
-                    }
+    Menu::whereKey($item->menu_id)->decrement('stock', (int) $item->quantity);
+}
                 } elseif ($order && !in_array($order->status, ['cancelled', 'paid', 'completed'], true)) {
                     $order->update([
                         'total_price' => $reservation->total_price,
